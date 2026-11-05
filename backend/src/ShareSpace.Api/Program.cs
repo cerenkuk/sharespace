@@ -10,13 +10,15 @@ builder.Services.AddDbContext<ShareSpaceDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("ShareSpace")));
 builder.Services.AddScoped<IReservationRepository, EfReservationRepository>();
 builder.Services.AddScoped<ReservationService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ShareSpace.Api.Rentals.RentalVerificationService>();
 
 var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var database = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
-    await database.Database.EnsureCreatedAsync();
+    await DatabaseInitializer.InitializeAsync(database);
 }
 
 if (app.Environment.IsDevelopment())

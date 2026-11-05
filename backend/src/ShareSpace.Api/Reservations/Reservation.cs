@@ -53,6 +53,18 @@ public sealed class Reservation
         Status = ReservationStatus.Cancelled;
     }
 
+    public void StartRental()
+    {
+        EnsureStatus(ReservationStatus.Approved, "Only approved reservations can start.");
+        Status = ReservationStatus.Active;
+    }
+
+    public void CompleteRental()
+    {
+        EnsureStatus(ReservationStatus.Active, "Only active rentals can be completed.");
+        Status = ReservationStatus.Completed;
+    }
+
     private void EnsureStatus(ReservationStatus expected, string message)
     {
         if (Status != expected) throw new InvalidOperationException(message);

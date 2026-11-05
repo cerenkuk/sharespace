@@ -1,0 +1,36 @@
+using Microsoft.EntityFrameworkCore;
+using ShareSpace.Api.Persistence;
+using ShareSpace.Api.Reservations;
+
+namespace ShareSpace.Api.Rentals;
+
+// Invoked by the authenticated integration layer. Actor identity must come from
+// verified claims, never from an untrusted request body.
+public sealed class RentalVerificationService(ShareSpaceDbContext database, TimeProvider clock)
+{
+    public async Task<(Guid Id, string Token)> IssueAsync(Guid reservationId, Guid actorId,
+        VerificationPurpose purpose, CancellationToken cancellationToken = default)
+    {
+        var reservation = await database.Reservations.SingleAsync(x => x.Id == reservationId, cancellationToken);
+        if (actorId != reservation.RenterId) throw new UnauthorizedAccessException();
+        var expected = purpose == VerificationPurpose.Delivery ? ReservationStatus.Approved : ReservationStatus.Active;
+        if (reservation.Status != expected) throw new InvalidOperationException("Reservation is not ready for this operation.");
+        var (verification, token) = QrVerification.Issue(reservationId, actorId, purpose, clock.GetUtcNow());
+        database.QrVerifications.Add(verification);
+        await database.SaveChangesAsync(cancellationToken);
+        return (verification.Id, token);
+    }
+
+    public async Task VerifyAsync(Guid verificationId, string token, Guid actorId,
+        VerificationPurpose purpose, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var qr = await database.QrVerifications.SingleAsync(x => x.Id == verificationId, cancellationToken);
+        var reservation = await database.Reservations.SingleAsync(x => x.Id == qr.ReservationId, cancellationToken);
+        qr.Consume(token, actorId, purpose, clock.GetUtcNow());
+        if (purpose == VerificationPurpose.Delivery) reservation.StartRental();
+        else reservation.CompleteRental();
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+}

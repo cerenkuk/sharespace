@@ -6,6 +6,7 @@ namespace ShareSpace.Api.Persistence;
 public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> options) : DbContext(options)
 {
     public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<ShareSpace.Api.Rentals.QrVerification> QrVerifications => Set<ShareSpace.Api.Rentals.QrVerification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -20,5 +21,12 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
         reservation.Property(x => x.CreatedAtUtc).IsRequired();
         reservation.HasIndex(x => new { x.ItemId, x.StartDate, x.EndDate });
         reservation.HasIndex(x => new { x.RenterId, x.CreatedAtUtc });
+
+        var qr = modelBuilder.Entity<ShareSpace.Api.Rentals.QrVerification>();
+        qr.ToTable("QRVerifications");
+        qr.HasKey(x => x.Id);
+        qr.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+        qr.Property(x => x.UsedAtUtc).IsConcurrencyToken();
+        qr.HasOne<Reservation>().WithMany().HasForeignKey(x => x.ReservationId).OnDelete(DeleteBehavior.Restrict);
     }
 }

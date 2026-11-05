@@ -13,12 +13,14 @@ public sealed class EfReservationRepository(ShareSpaceDbContext database) : IRes
 
     public async Task<IReadOnlyList<Reservation>> ListForRenterAsync(
         Guid renterId,
-        CancellationToken cancellationToken) =>
-        await database.Reservations
+        CancellationToken cancellationToken)
+    {
+        var reservations = await database.Reservations
             .AsNoTracking()
             .Where(x => x.RenterId == renterId)
-            .OrderByDescending(x => x.CreatedAtUtc)
             .ToListAsync(cancellationToken);
+        return reservations.OrderByDescending(x => x.CreatedAtUtc).ToList();
+    }
 
     public Task<bool> HasConflictAsync(
         Guid itemId,
