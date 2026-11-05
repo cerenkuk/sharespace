@@ -1,0 +1,45 @@
+namespace ShareSpace.Api.Reservations;
+
+public sealed class ReservationService(IReservationRepository repository)
+{
+    public async Task<Reservation> CreateAsync(
+        Guid itemId,
+        Guid renterId,
+        DateOnly startDate,
+        DateOnly endDate,
+        CancellationToken cancellationToken)
+    {
+        if (endDate < startDate) throw new ArgumentException("End date cannot be before start date.");
+        if (await repository.HasConflictAsync(itemId, startDate, endDate, cancellationToken))
+            throw new ReservationConflictException("The item is unavailable for the selected dates.");
+
+        var reservation = Reservation.Create(itemId, renterId, startDate, endDate);
+        await repository.AddAsync(reservation, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        return reservation;
+    }
+
+    public async Task<Reservation> ChangeStatusAsync(
+        Guid id,
+        ReservationAction action,
+        CancellationToken cancellationToken)
+    {
+        var reservation = await repository.GetAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException("Reservation was not found.");
+
+        switch (action)
+        {
+            case ReservationAction.Approve: reservation.Approve(); break;
+            case ReservationAction.Reject: reservation.Reject(); break;
+            case ReservationAction.Cancel: reservation.Cancel(); break;
+            default: throw new ArgumentOutOfRangeException(nameof(action));
+        }
+
+        await repository.SaveChangesAsync(cancellationToken);
+        return reservation;
+    }
+}
+
+public enum ReservationAction { Approve, Reject, Cancel }
+
+public sealed class ReservationConflictException(string message) : Exception(message);
