@@ -28,8 +28,18 @@ public sealed class RentalVerificationService(ShareSpaceDbContext database, Time
         var qr = await database.QrVerifications.SingleAsync(x => x.Id == verificationId, cancellationToken);
         var reservation = await database.Reservations.SingleAsync(x => x.Id == qr.ReservationId, cancellationToken);
         qr.Consume(token, actorId, purpose, clock.GetUtcNow());
-        if (purpose == VerificationPurpose.Delivery) reservation.StartRental();
-        else reservation.CompleteRental();
+        var now = clock.GetUtcNow();
+        if (purpose == VerificationPurpose.Delivery) {
+            reservation.StartRental();
+            database.RentalTransactions.Add(new RentalTransaction { ReservationId = reservation.Id, StartedAtUtc = now });
+            database.DeliveryRecords.Add(new DeliveryRecord { ReservationId = reservation.Id, VerificationId = qr.Id, VerifiedAtUtc = now });
+        }
+        else {
+            reservation.CompleteRental();
+            var rental = await database.RentalTransactions.SingleAsync(x => x.ReservationId == reservation.Id, cancellationToken);
+            rental.CompletedAtUtc = now;
+            database.ReturnRecords.Add(new ReturnRecord { ReservationId = reservation.Id, VerificationId = qr.Id, VerifiedAtUtc = now });
+        }
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

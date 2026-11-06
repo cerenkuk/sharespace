@@ -15,7 +15,12 @@ public sealed class ReservationService(IReservationRepository repository)
 
         var reservation = Reservation.Create(itemId, renterId, startDate, endDate);
         await repository.AddAsync(reservation, cancellationToken);
-        await repository.SaveChangesAsync(cancellationToken);
+        try { await repository.SaveChangesAsync(cancellationToken); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException exception)
+            when (exception.InnerException is Npgsql.PostgresException { SqlState: "23P01" })
+        {
+            throw new ReservationConflictException("The item is unavailable for the selected dates.");
+        }
         return reservation;
     }
 

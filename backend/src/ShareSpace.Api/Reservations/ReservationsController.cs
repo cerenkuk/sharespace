@@ -58,11 +58,13 @@ public sealed class ReservationsController(ReservationService service) : Control
         ReservationAction reservationAction,
         CancellationToken cancellationToken)
     {
+        if (!Enum.IsDefined(reservationAction)) return BadRequest();
         try
         {
             return Ok(ReservationResponse.From(await service.ChangeStatusAsync(id, reservationAction, cancellationToken)));
         }
         catch (KeyNotFoundException) { return NotFound(); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException) { return Conflict(); }
         catch (InvalidOperationException exception)
         {
             return Conflict(new ProblemDetails { Title = "Invalid status transition", Detail = exception.Message });

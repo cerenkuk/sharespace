@@ -33,5 +33,8 @@ public sealed class RentalVerificationServiceTests
         await service.VerifyAsync(returned.Id, returned.Token, renter, VerificationPurpose.Return);
         database.ChangeTracker.Clear();
         Assert.Equal(ReservationStatus.Completed, (await database.Reservations.SingleAsync()).Status);
+        Assert.Single(await database.DeliveryRecords.ToListAsync());
+        Assert.Single(await database.ReturnRecords.ToListAsync());
+        Assert.NotNull((await database.RentalTransactions.SingleAsync()).CompletedAtUtc);
     }
 }
