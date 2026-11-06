@@ -1,0 +1,78 @@
+# Reservation module handoff
+
+## Implemented development workflow
+
+Flutter creates/lists/cancels reservations and exposes an owner demo inbox.
+Approved reservations can issue a five-minute one-use delivery QR, upload delivery
+photos, and transition to Active when verified. Active rentals can upload return
+photos, report damage, compare images and complete through a return QR.
+Lifecycle records and photos/reports are persisted through EF Core/PostgreSQL.
+
+All `/api/demo/*` routes return 404 outside Development. They use the fixed demo
+item and renter and DO NOT provide authentication or real owner verification.
+Do not expose this development API to the public Internet.
+
+## Local services
+
+- API: `http://localhost:5125`
+- Android emulator host alias: `http://10.0.2.2:5125`
+- PostgreSQL host port: `55432` (container `5432`)
+- Comparison service: `http://localhost:8001`
+- `docker compose up -d --build` starts the comparison service and PostgreSQL.
+- Supply `SHARESPACE_DB_PASSWORD` through the shell; never commit passwords.
+- Start the API with `ConnectionStrings__ShareSpace` supplied in its environment.
+- API startup applies EF migrations. Existing data is preserved by additive migrations.
+- The PostgreSQL overlap guard requires `btree_gist` extension privileges. If old
+  data already overlaps, resolve those records before applying the constraint.
+  The migration deliberately fails rather than deleting conflicting data.
+
+Images live outside the web root under API `uploads/`, with generated names.
+The demo accepts JPEG/PNG signatures up to 10 MB. Comparison additionally decodes
+and validates dimensions. Production needs authenticated file access, retention,
+storage backups and image validation at ingestion.
+
+## Integration work requiring the other branches
+
+Replace demo identities with verified JWT claims. Resolve owners from the listing
+module, not a client-supplied owner ID. Restrict reads and status actions to the
+appropriate party. Agree the user/item ID types, owner permissions, database
+context and migration ownership with the team. Existing reservation endpoints
+still need this authorization before production.
+
+FCM/SignalR are the fourth member's integration: publish reservation decisions and
+delivery/return events through their agreed notification contracts.
+
+## Image comparison limitations
+
+ORB + RANSAC aligns textured images; SSIM detects visible differences within shared
+coverage. Weak texture, viewpoint, lighting, moved backgrounds or occlusion can
+produce inconclusive or false-positive results. Red boxes support human review;
+the service never decides liability or deducts deposits. Use controlled photo
+angles and a labeled evaluation set before reporting accuracy.
+
+## Manual test pack (deferred)
+
+1. Create, reject/approve, cancel and rebook through mobile.
+2. Capture delivery photo while Approved; issue QR and scan it once.
+3. Confirm Active, DeliveryRecord and RentalTransaction; reject QR replay.
+4. Capture return photo, add damage report and compare paired images.
+5. Issue/verify return QR, confirm Completed and ReturnRecord.
+6. Test expired/invalid QR, rejected camera permission, offline API, missing
+   comparison service, invalid upload and oversized image.
+7. Repeat on a real Android phone; iOS build requires macOS/Xcode.
+
+QR camera testing needs a second screen showing the issued QR. Development
+identity handling is a single-demo-party prototype, not two-party authorization.
+
+## Automated verification of this package
+
+- Backend: 13 tests, including persisted delivery/return and QR replay checks.
+- Flutter: 3 tests (reservation form state and HTTP request/conflict behavior).
+- Image comparison: 5 tests (identical, changed, textureless, corrupt and valid uploads).
+- Dart analysis: no issues.
+- Android APK: not verified in the Codex sandbox; Gradle rejects write access to
+  the Flutter SDK Gradle included-build directory. Run the native build from the
+  user's Android Studio/PowerShell environment during the deferred manual pass.
+- iOS: platform files and camera/photo usage descriptions included; build not
+  executed on Windows and requires macOS/Xcode.
+- New PostgreSQL migrations are generated, not yet applied to the user's live DB.

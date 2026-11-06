@@ -1,4 +1,9 @@
 services:
+  image-comparison:
+    build: ./services/image-comparison
+    ports:
+      - "127.0.0.1:8001:8001"
+    restart: unless-stopped
   postgres:
     image: postgres:17
     restart: unless-stopped
