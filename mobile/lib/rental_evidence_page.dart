@@ -1,0 +1,170 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'reservation_api.dart';
+
+class RentalEvidencePage extends StatefulWidget {
+  const RentalEvidencePage(
+      {required this.reservationId, required this.status, super.key});
+  final String reservationId;
+  final String status;
+  @override
+  State<RentalEvidencePage> createState() => _RentalEvidencePageState();
+}
+
+class _RentalEvidencePageState extends State<RentalEvidencePage> {
+  final _api = ReservationApi(
+      baseUrl: const String.fromEnvironment('API_BASE_URL',
+          defaultValue: 'http://10.0.2.2:5125'));
+  final _description = TextEditingController();
+  bool _busy = false;
+  String? _message;
+  Map<String, dynamic>? _data;
+  Map<String, dynamic>? _comparison;
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _description.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final data = await _api.evidence(widget.reservationId);
+      if (mounted) setState(() => _data = data);
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Kayıtlar alınamadı.');
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action, String success) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await action();
+      if (!mounted) return;
+      setState(() => _message = success);
+      await _refresh();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _message = error is ReservationApiException
+            ? error.message
+            : 'İşlem tamamlanamadı. Sunucu bağlantısını kontrol edin.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _photo(ImageSource source) async {
+    await _run(() async {
+      final image = await ImagePicker()
+          .pickImage(source: source, imageQuality: 85, maxWidth: 2000);
+      if (image == null) return;
+      await _api.uploadPhoto(widget.reservationId,
+          widget.status == 'Approved' ? 'Delivery' : 'Return', image.path);
+    }, 'Fotoğraf işlemi tamamlandı.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canUpload = widget.status == 'Approved' || widget.status == 'Active';
+    final canReport = widget.status == 'Active' || widget.status == 'Completed';
+    final photos = (_data?['photos'] as List?) ?? [];
+    final reports = (_data?['reports'] as List?) ?? [];
+    return Scaffold(
+        appBar: AppBar(title: const Text('Teslim / iade kayıtları · Demo')),
+        body: ListView(padding: const EdgeInsets.all(20), children: [
+          const Text(
+              'Aynı eşyanın aynı açıdan, benzer ışıkta ve arka planda fotoğraflarını çekin.'),
+          if (_message != null)
+            Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(_message!)),
+          if (_busy) const LinearProgressIndicator(),
+          if (canUpload) ...[
+            Text(
+                widget.status == 'Approved'
+                    ? 'Teslim öncesi fotoğrafı'
+                    : 'İade öncesi fotoğrafı',
+                style: Theme.of(context).textTheme.titleMedium),
+            FilledButton.icon(
+                onPressed: _busy ? null : () => _photo(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt),
+                label: const Text('Fotoğraf çek')),
+            OutlinedButton(
+                onPressed: _busy ? null : () => _photo(ImageSource.gallery),
+                child: const Text('Galeriden seç')),
+          ],
+          Text('Fotoğraf sayısı: ${photos.length}'),
+          ...photos.map((p) => ListTile(
+              onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => Dialog(
+                        child: InteractiveViewer(
+                            child: Image.network(
+                          '${_api.baseUrl}/api/demo/evidence/${widget.reservationId}/photos/${p['id']}',
+                          errorBuilder: (_, error, stack) => const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text('Fotoğraf yüklenemedi.')),
+                        )),
+                      )),
+              leading: const Icon(Icons.image),
+              title: Text(
+                  p['purpose'] == 0 ? 'Teslim fotoğrafı' : 'İade fotoğrafı'),
+              subtitle: Text('${p['createdAtUtc']}'))),
+          if (canReport) ...[
+            TextField(
+                controller: _description,
+                maxLength: 2000,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                    labelText: 'Hasar / eksik parça açıklaması')),
+            FilledButton(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        final text = _description.text.trim();
+                        if (text.isEmpty) {
+                          setState(() => _message = 'Açıklama yazın.');
+                          return;
+                        }
+                        _run(() async {
+                          await _api.reportDamage(widget.reservationId, text);
+                          _description.clear();
+                        }, 'Bildirim kaydedildi.');
+                      },
+                child: const Text('Hasar bildirimi kaydet')),
+          ],
+          ...reports.map((r) => ListTile(
+              leading: const Icon(Icons.report_outlined),
+              title: Text('${r['description']}'))),
+          OutlinedButton(
+              onPressed: _busy ||
+                      !photos.any((p) => p['purpose'] == 0) ||
+                      !photos.any((p) => p['purpose'] == 1)
+                  ? null
+                  : () => _run(() async {
+                        final result = await _api.compare(widget.reservationId);
+                        if (mounted) setState(() => _comparison = result);
+                      }, 'Karşılaştırma tamamlandı; sonucu insan incelemesiyle değerlendirin.'),
+              child: const Text('Teslim ve iadeyi karşılaştır')),
+          if (_comparison != null) ...[
+            Text(_comparison!['status'] == 'inconclusive'
+                ? 'Görseller güvenilir biçimde hizalanamadı. Benzer açıyla tekrar fotoğraf çekin.'
+                : 'Olası görsel farklılıklar işaretlendi. Bu sonuç kesin hasar kararı değildir.'),
+            if (_comparison!['annotatedImageBase64'] != null)
+              Image.memory(
+                  base64Decode(_comparison!['annotatedImageBase64'] as String)),
+          ],
+        ]));
+  }
+}

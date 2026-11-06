@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'reservation_api.dart';
+import 'reservation_list_page.dart';
+import 'incoming_requests_page.dart';
 
 void main() => runApp(const ShareSpaceApp());
 
@@ -17,7 +19,7 @@ class ShareSpaceApp extends StatelessWidget {
       ),
       home: const CreateReservationPage(
         itemId: '00000000-0000-0000-0000-000000000001',
-        itemName: 'Demo equipment',
+        itemName: 'Kamp çadırı · Demo',
       ),
     );
   }
@@ -48,7 +50,7 @@ class _CreateReservationPageState extends State<CreateReservationPage> {
       firstDate: now,
       lastDate: DateTime(now.year + 1, now.month, now.day),
       initialDateRange: _selectedRange,
-      helpText: 'Select rental dates',
+      helpText: 'Kiralama tarihlerini seçin',
     );
     if (range != null && mounted) setState(() => _selectedRange = range);
   }
@@ -96,7 +98,15 @@ class _CreateReservationPageState extends State<CreateReservationPage> {
   Widget build(BuildContext context) {
     final range = _selectedRange;
     return Scaffold(
-      appBar: AppBar(title: const Text('Request reservation')),
+      appBar: AppBar(title: const Text('Rezervasyon talebi'), actions: [
+        IconButton(
+            tooltip: 'Rezervasyonlarım',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: () {
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const ReservationListPage()));
+            }),
+      ]),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
@@ -107,17 +117,22 @@ class _CreateReservationPageState extends State<CreateReservationPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Choose the dates you need this item. Availability will be checked before the request is created.',
+              'Eşyayı kullanacağınız tarihleri seçin. Talep gönderilirken müsaitlik kontrol edilecektir.',
               style: Theme.of(context).textTheme.bodyLarge,
             ),
             const SizedBox(height: 24),
+            OutlinedButton(
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const IncomingRequestsPage())),
+                child: const Text('Demo: eşya sahibi gelen talepleri')),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.date_range_outlined),
                 title: Text(
-                  range == null ? 'Select dates' : _formatRange(range),
+                  range == null ? 'Tarih seçin' : _formatRange(range),
                 ),
-                subtitle: const Text('Start and return dates are inclusive'),
+                subtitle: const Text('Başlangıç ve iade günleri dahildir'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _selectDates,
               ),
@@ -131,7 +146,7 @@ class _CreateReservationPageState extends State<CreateReservationPage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.send_outlined),
-              label: const Text('Send reservation request'),
+              label: const Text('Rezervasyon talebi gönder'),
             ),
           ],
         ),
