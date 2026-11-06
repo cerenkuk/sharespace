@@ -52,15 +52,15 @@ public sealed class ReservationsController(ReservationService service) : Control
         return Ok(reservations.Select(ReservationResponse.From).ToList());
     }
 
-    [HttpPost("{id:guid}/actions/{action}")]
+    [HttpPost("{id:guid}/actions/{reservationAction}")]
     public async Task<ActionResult<ReservationResponse>> ChangeStatus(
         Guid id,
-        ReservationAction action,
+        ReservationAction reservationAction,
         CancellationToken cancellationToken)
     {
         try
         {
-            return Ok(ReservationResponse.From(await service.ChangeStatusAsync(id, action, cancellationToken)));
+            return Ok(ReservationResponse.From(await service.ChangeStatusAsync(id, reservationAction, cancellationToken)));
         }
         catch (KeyNotFoundException) { return NotFound(); }
         catch (InvalidOperationException exception)

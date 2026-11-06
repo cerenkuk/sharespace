@@ -5,7 +5,7 @@
 1. Reservation request and date selection
 2. Incoming request approval or rejection
 3. Cancellation and rental lifecycle
-4. Signed, expiring QR hand-off verification
+4. Opaque, expiring single-use QR hand-off verification
 5. Delivery and return photo evidence
 6. Damage reports
 7. Image alignment and difference-analysis prototype
@@ -19,7 +19,7 @@ introduced through APIs and stable identifiers.
 ## Delivery order
 
 1. Reservation domain rules and API - complete
-2. Persistent SQLite database mapping - complete
+2. PostgreSQL mapping and initial EF migration - implemented; live database verification pending
 3. Flutter reservation form - in progress
 4. QR token lifecycle
 5. Delivery/return evidence upload

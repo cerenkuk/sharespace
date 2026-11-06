@@ -7,7 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ShareSpaceDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("ShareSpace")));
+    options.UseNpgsql(builder.Configuration.GetConnectionString("ShareSpace")));
 builder.Services.AddScoped<IReservationRepository, EfReservationRepository>();
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddSingleton(TimeProvider.System);

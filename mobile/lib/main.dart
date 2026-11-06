@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'reservation_api.dart';
 
 void main() => runApp(const ShareSpaceApp());
 
@@ -49,22 +50,46 @@ class _CreateReservationPageState extends State<CreateReservationPage> {
       initialDateRange: _selectedRange,
       helpText: 'Select rental dates',
     );
-    if (range != null) setState(() => _selectedRange = range);
+    if (range != null && mounted) setState(() => _selectedRange = range);
   }
 
   Future<void> _submit() async {
     if (_selectedRange == null || _submitting) return;
     setState(() => _submitting = true);
 
-    // The API client will be connected after the shared base URL and auth token
-    // contract are agreed with the authentication module owner.
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (!mounted) return;
-
-    setState(() => _submitting = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Reservation request is ready to send.')),
-    );
+    final range = _selectedRange!;
+    try {
+      final api = ReservationApi(
+        baseUrl: const String.fromEnvironment(
+          'API_BASE_URL',
+          defaultValue: 'http://10.0.2.2:5125',
+        ),
+      );
+      await api.create(
+        itemId: widget.itemId,
+        renterId: const String.fromEnvironment(
+          'DEMO_RENTER_ID',
+          defaultValue: '00000000-0000-0000-0000-000000000002',
+        ),
+        start: range.start,
+        end: range.end,
+      );
+      if (!mounted) return;
+      setState(() => _selectedRange = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rezervasyon talebiniz oluşturuldu.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is ReservationApiException
+          ? error.message
+          : 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override

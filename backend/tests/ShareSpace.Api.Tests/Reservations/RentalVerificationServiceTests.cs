@@ -15,8 +15,7 @@ public sealed class RentalVerificationServiceTests
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<ShareSpaceDbContext>().UseSqlite(connection).Options;
         await using var database = new ShareSpaceDbContext(options);
-        await DatabaseInitializer.InitializeAsync(database);
-        await DatabaseInitializer.InitializeAsync(database);
+        await database.Database.EnsureCreatedAsync();
         var renter = Guid.NewGuid();
         var reservation = Reservation.Create(Guid.NewGuid(), renter, new(2026, 11, 10), new(2026, 11, 12));
         reservation.Approve();
