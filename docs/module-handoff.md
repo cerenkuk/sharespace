@@ -53,10 +53,13 @@ angles and a labeled evaluation set before reporting accuracy.
 ## Manual test pack (deferred)
 
 1. Create, reject/approve, cancel and rebook through mobile.
-2. Capture delivery photo while Approved; issue QR and scan it once.
+2. Capture the delivery photo while Approved. In Rezervasyonlarım, show the QR
+   on one screen. In Gelen talepler, open the scanner for that reservation on
+   the other device and scan it once.
 3. Confirm Active, DeliveryRecord and RentalTransaction; reject QR replay.
 4. Capture return photo, add damage report and compare paired images.
-5. Issue/verify return QR, confirm Completed and ReturnRecord.
+5. Repeat the two-screen workflow for the return QR and confirm Completed
+   and ReturnRecord.
 6. Test expired/invalid QR, rejected camera permission, offline API, missing
    comparison service, invalid upload and oversized image.
 7. Repeat on a real Android phone; iOS build requires macOS/Xcode.

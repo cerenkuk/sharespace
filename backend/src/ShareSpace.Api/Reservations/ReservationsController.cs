@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace ShareSpace.Api.Reservations;
 
 [ApiController]
+[DevelopmentReservations]
 [Route("api/reservations")]
 public sealed class ReservationsController(ReservationService service) : ControllerBase
 {
@@ -69,6 +71,17 @@ public sealed class ReservationsController(ReservationService service) : Control
         {
             return Conflict(new ProblemDetails { Title = "Invalid status transition", Detail = exception.Message });
         }
+    }
+}
+
+// Request-supplied user IDs are supported only by the local demo.
+internal sealed class DevelopmentReservationsAttribute : ActionFilterAttribute
+{
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        var environment = context.HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        if (!environment.IsDevelopment())
+            context.Result = new NotFoundResult();
     }
 }
 

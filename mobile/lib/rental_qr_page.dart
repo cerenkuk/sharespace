@@ -7,9 +7,13 @@ import 'reservation_api.dart';
 
 class RentalQrPage extends StatefulWidget {
   const RentalQrPage(
-      {required this.reservationId, required this.purpose, super.key});
+      {required this.reservationId,
+      required this.purpose,
+      this.scanOnly = false,
+      super.key});
   final String reservationId;
   final String purpose;
+  final bool scanOnly;
   @override
   State<RentalQrPage> createState() => _RentalQrPageState();
 }
@@ -27,7 +31,7 @@ class _RentalQrPageState extends State<RentalQrPage> {
   @override
   void initState() {
     super.initState();
-    _issue();
+    if (!widget.scanOnly) _issue();
   }
 
   @override
@@ -48,6 +52,7 @@ class _RentalQrPageState extends State<RentalQrPage> {
       setState(() {
         _payload = {
           'verificationId': value['verificationId'],
+          'reservationId': widget.reservationId,
           'token': value['token'],
           'purpose': widget.purpose == 'Delivery' ? 0 : 1
         };
@@ -76,7 +81,7 @@ class _RentalQrPageState extends State<RentalQrPage> {
     try {
       final value = jsonDecode(raw) as Map<String, dynamic>;
       if (value['purpose'] != (widget.purpose == 'Delivery' ? 0 : 1) ||
-          value['verificationId'] != _payload?['verificationId']) {
+          value['reservationId'] != widget.reservationId) {
         throw const FormatException();
       }
       await _api.verifyToken(value);
@@ -114,16 +119,16 @@ class _RentalQrPageState extends State<RentalQrPage> {
           if (_error != null)
             Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
           if (_busy) const Center(child: CircularProgressIndicator()),
-          FilledButton(
-              onPressed: _busy ? null : _issue,
-              child: const Text('Yeni kod oluştur')),
-          OutlinedButton(
-              onPressed:
-                  _busy || _payload == null || seconds == 0 ? null : _scan,
-              child: const Text('Kamerayla kod okut')),
+          if (!widget.scanOnly)
+            FilledButton(
+                onPressed: _busy ? null : _issue,
+                child: const Text('Yeni kod oluştur')),
+          if (widget.scanOnly)
+            OutlinedButton(
+                onPressed: _busy ? null : _scan,
+                child: const Text('Kamerayla kod okut')),
           const SizedBox(height: 16),
-          const Text(
-              'Tek emülatörde kamera testi için kodu başka bir ekranda gösterin. Ortak kullanıcı yetkilendirmesi henüz bağlı değildir.'),
+          if (!widget.scanOnly) const Text('Kodu eşya sahibine gösterin.'),
         ]));
   }
 }

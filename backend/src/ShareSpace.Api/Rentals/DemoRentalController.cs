@@ -33,7 +33,8 @@ public sealed class DemoRentalController(ShareSpaceDbContext database,
         if (!environment.IsDevelopment()) return NotFound();
         if (!Enum.IsDefined(request.Purpose)) return BadRequest();
         var qr = await database.QrVerifications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.VerificationId, ct);
-        if (qr is null || !await database.Reservations.AnyAsync(x => x.Id == qr.ReservationId && x.ItemId == Item && x.RenterId == Renter, ct))
+        if (qr is null || qr.ReservationId != request.ReservationId ||
+            !await database.Reservations.AnyAsync(x => x.Id == qr.ReservationId && x.ItemId == Item && x.RenterId == Renter, ct))
             return NotFound();
         try
         {
@@ -45,4 +46,4 @@ public sealed class DemoRentalController(ShareSpaceDbContext database,
     }
 }
 
-public sealed record VerifyDemoRequest(Guid VerificationId, string Token, VerificationPurpose Purpose);
+public sealed record VerifyDemoRequest(Guid VerificationId, Guid ReservationId, string Token, VerificationPurpose Purpose);

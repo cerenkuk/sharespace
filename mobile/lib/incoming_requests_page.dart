@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'reservation_api.dart';
+import 'rental_qr_page.dart';
 
 class IncomingRequestsPage extends StatefulWidget {
   const IncomingRequestsPage({super.key});
@@ -105,6 +106,33 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
                                   Text(
                                       '${item['startDate']} – ${item['endDate']}'),
                                   Text('${item['status']}'),
+                                  if (item['status'] == 'Approved' ||
+                                      item['status'] == 'Active')
+                                    OutlinedButton(
+                                      onPressed: () async {
+                                        final delivery =
+                                            item['status'] == 'Approved';
+                                        final verified =
+                                            await Navigator.of(context)
+                                                .push<bool>(
+                                          MaterialPageRoute(
+                                              builder: (_) => RentalQrPage(
+                                                    reservationId:
+                                                        item['id'] as String,
+                                                    purpose: delivery
+                                                        ? 'Delivery'
+                                                        : 'Return',
+                                                    scanOnly: true,
+                                                  )),
+                                        );
+                                        if (mounted && verified == true) {
+                                          _reload();
+                                        }
+                                      },
+                                      child: Text(item['status'] == 'Approved'
+                                          ? 'Teslim QR kodunu okut'
+                                          : 'İade QR kodunu okut'),
+                                    ),
                                   if (item['status'] == 'Pending')
                                     Row(children: [
                                       TextButton(
