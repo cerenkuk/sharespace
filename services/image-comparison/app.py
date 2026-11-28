@@ -9,6 +9,7 @@ from PIL import Image, UnidentifiedImageError
 from fastapi import FastAPI, Form, HTTPException, UploadFile
 from skimage.metrics import structural_similarity
 from photometry import surface_difference
+from alignment import estimate_alignment, area_alignment
 
 app = FastAPI(title="ShareSpace image comparison")
 MAX_BYTES = 10 * 1024 * 1024
@@ -69,27 +70,10 @@ def compare_images(before, after, before_region=None, after_region=None):
     clipped_after = float(((gray_after <= 4) | (gray_after >= 251)).mean())
     if max(clipped_before, clipped_after) > 0.25 and abs(clipped_after - clipped_before) > 0.20:
         return {"status": "inconclusive", "reason": "lost_surface_detail", "requiresHumanReview": True}
-    orb = cv2.ORB_create(3000)
-    # Local contrast normalization also stabilizes feature matching under exposure changes.
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    kp1, des1 = orb.detectAndCompute(clahe.apply(gray_before), None)
-    kp2, des2 = orb.detectAndCompute(clahe.apply(gray_after), None)
-    if des1 is None or des2 is None:
-        return {"status": "inconclusive", "reason": "insufficient_features", "requiresHumanReview": True}
-    pairs = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(des2, des1, k=2)
-    matches = [p[0] for p in pairs if len(p) == 2 and p[0].distance < 0.75 * p[1].distance]
-    if len(matches) < 12:
-        return {"status": "inconclusive", "reason": "insufficient_matches", "requiresHumanReview": True}
-    src = np.float32([kp2[m.queryIdx].pt for m in matches]).reshape(-1, 1, 2)
-    dst = np.float32([kp1[m.trainIdx].pt for m in matches]).reshape(-1, 1, 2)
-    matrix, inliers = cv2.findHomography(src, dst, cv2.RANSAC, 4)
-    if matrix is None or not np.isfinite(matrix).all() or inliers is None or float(inliers.mean()) < 0.4:
-        return {"status": "inconclusive", "reason": "alignment_failed", "requiresHumanReview": True}
+    matrix, alignment_method, reason = estimate_alignment(gray_before, gray_after, allow_area=before_region is not None)
+    if matrix is None:
+        return {"status": "inconclusive", "reason": reason, "requiresHumanReview": True}
     h, w = gray_before.shape
-    # A few matching marks in one corner cannot justify a whole-object comparison.
-    points = dst[inliers.ravel().astype(bool)].reshape(-1, 2)
-    if cv2.contourArea(cv2.convexHull(points)) / (h * w) < 0.05:
-        return {"status": "inconclusive", "reason": "localized_matches", "requiresHumanReview": True}
     ah, aw = gray_after.shape
     corners = np.float32([[0, 0], [aw - 1, 0], [aw - 1, ah - 1], [0, ah - 1]]).reshape(-1, 1, 2)
     projected = cv2.perspectiveTransform(corners, matrix)
@@ -107,6 +91,10 @@ def compare_images(before, after, before_region=None, after_region=None):
     b = cv2.GaussianBlur(aligned_gray, (5, 5), 0)
     _, raw_similarity = structural_similarity(a, b, full=True, data_range=255)
     similarity, mask = surface_difference(gray_before, aligned_gray, valid)
+    if alignment_method == 'ecc_affine' and float(similarity[valid].mean()) < .96:
+        return {"status": "inconclusive", "reason": "surface_alignment_uncertain",
+                "alignmentMethod": alignment_method, "overallAppearance": "similar",
+                "requiresHumanReview": True}
     changed_fraction = float(np.count_nonzero(mask) / np.count_nonzero(valid))
     if changed_fraction > 0.35:
         return {"status": "inconclusive", "reason": "large_scene_change", "requiresHumanReview": True}
@@ -131,7 +119,11 @@ def compare_images(before, after, before_region=None, after_region=None):
             if count and np.count_nonzero(cell_mask & cell_valid) / count > 0.1:
                 active_cells += 1
     if broad_box or (boxes and active_cells >= 6):
+        appearance_match = before_region is not None and area_alignment(gray_before, gray_after) is not None
         return {"status": "inconclusive", "reason": "distributed_differences",
+                "alignmentMethod": alignment_method,
+                "overallAppearance": "similar" if appearance_match else None,
+                "appearanceMethod": "ecc_affine" if appearance_match else None,
                 "requiresHumanReview": True,
                 "notice": "Widespread differences cannot be separated reliably from lighting, viewpoint or extensive damage. Inspect both photos manually."}
     annotated = aligned.copy()
@@ -142,6 +134,7 @@ def compare_images(before, after, before_region=None, after_region=None):
     return {"status": "review_required", "similarity": float(similarity[valid].mean()),
             "rawSimilarity": float(raw_similarity[valid].mean()),
             "comparisonMethod": "multiscale_log_structure_v1",
+            "alignmentMethod": alignment_method,
             "coverage": coverage, "changedFraction": changed_fraction,
             "comparisonScope": "selected_regions" if before_region is not None else "full_image",
             "boxes": boxes, "imageWidth": w, "imageHeight": h,

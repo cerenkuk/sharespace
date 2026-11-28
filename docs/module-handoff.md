@@ -228,3 +228,30 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   `ReservationApiException.statusCode` retains the response code without exposing
   QR contents. The existing status reconciliation after verification is retained.
 - Nine Flutter tests pass, including HTTP 404/409 QR message checks; analysis clean.
+
+## Low-texture registration follow-up (2026-11-28)
+
+- The latest fixed-background mouse pair is a different pair from the earlier
+  hand-held images. It was inspected separately. Both new photos compare with
+  themselves without boxes. Approximate full-object crops of the independent
+  pair still have surface differences, despite a strong whole-area appearance match.
+- `alignment.py` retains ORB/RANSAC and adds selected-region-only affine ECC when
+  feature evidence is insufficient or localized. ECC must converge above 0.97
+  correlation, pass intensity-variation, bounded scale/shear/translation and overlap
+  checks. The surface comparison also requires mean normalized SSIM >= 0.96 for
+  fallback registration; otherwise it returns `surface_alignment_uncertain`.
+  These are conservative engineering gates, not calibrated accuracy/confidence.
+- No local deformation is fitted. New-mark tests verify that the global affine
+  registration does not erase the tested localized defect.
+- When whole-area ECC supports appearance similarity but surface comparison is
+  still inconclusive, `overallAppearance=similar` distinguishes general appearance
+  from surface-condition certainty. This is not an identity or damage-free verdict.
+- Flutter explains that localized feature evidence does not mean a small selection.
+  Inconclusive results lead to the existing photo previews rather than repeated
+  instructions to resize the crop. A similar-appearance result has its own heading.
+- Twenty-five Python tests pass, including identical low-texture shapes, translation
+  plus exposure, preservation of a new mark, rejection of uniform/unrelated images,
+  and the previous lighting checks. Docker includes `alignment.py`.
+- The real photo checks used approximate full-object crops, not logged exact phone
+  coordinates. Surface-condition evaluation on independent captures is still limited.
+- Algorithm reference: [OpenCV ECC registration](https://legacy-docs.opencv.org/4.x/dc/d6b/group__video__track.html).
