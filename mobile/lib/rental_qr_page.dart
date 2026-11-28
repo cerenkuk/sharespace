@@ -107,6 +107,11 @@ class _RentalQrPageState extends State<RentalQrPage> {
                 ? 'Teslim doğrulaması · Demo'
                 : 'İade doğrulaması · Demo')),
         body: ListView(padding: const EdgeInsets.all(24), children: [
+          if (widget.purpose == 'Return')
+            const Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: Text(
+                    'İade fotoğrafını önce kaydedin. İade QR kodu doğrulanınca kiralama tamamlanır.')),
           const Text(
               'Bu kod yalnızca bu işlem içindir. 5 dakika geçerlidir ve bir kez kullanılabilir.'),
           if (_payload != null && seconds > 0)

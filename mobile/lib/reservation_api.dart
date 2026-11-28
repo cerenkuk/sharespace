@@ -6,6 +6,9 @@ class ReservationApi {
   ReservationApi({required this.baseUrl});
   final String baseUrl;
 
+  Future<Map<String, dynamic>> getReservation(String id) async =>
+      await _request('GET', '/api/reservations/$id') as Map<String, dynamic>;
+
   Future<Map<String, dynamic>> evidence(String id) async =>
       await _request('GET', '/api/demo/evidence/$id') as Map<String, dynamic>;
 

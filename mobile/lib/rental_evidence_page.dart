@@ -18,6 +18,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
           defaultValue: 'http://10.0.2.2:5125'));
   final _description = TextEditingController();
   bool _busy = false;
+  bool _loading = true;
+  String? _status;
   String? _message;
   Map<String, dynamic>? _data;
   Map<String, dynamic>? _comparison;
@@ -34,11 +36,25 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   }
 
   Future<void> _refresh() async {
+    if (mounted) setState(() => _loading = true);
     try {
+      final reservation = await _api.getReservation(widget.reservationId);
       final data = await _api.evidence(widget.reservationId);
-      if (mounted) setState(() => _data = data);
+      if (mounted) {
+        setState(() {
+          _status = reservation['status'] as String;
+          _data = data;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _message = 'Kayıtlar alınamadı.');
+      if (mounted) {
+        setState(() {
+          _status = null;
+          _message = 'Güncel kiralama durumu alınamadı. Yenilemeyi deneyin.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -70,29 +86,43 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
           .pickImage(source: source, imageQuality: 85, maxWidth: 2000);
       if (image == null) return;
       await _api.uploadPhoto(widget.reservationId,
-          widget.status == 'Approved' ? 'Delivery' : 'Return', image.path);
+          _status == 'Approved' ? 'Delivery' : 'Return', image.path);
     }, 'Fotoğraf işlemi tamamlandı.');
   }
 
   @override
   Widget build(BuildContext context) {
-    final canUpload = widget.status == 'Approved' || widget.status == 'Active';
-    final canReport = widget.status == 'Active' || widget.status == 'Completed';
+    final canUpload =
+        !_loading && (_status == 'Approved' || _status == 'Active');
+    final canReport =
+        !_loading && (_status == 'Active' || _status == 'Completed');
     final photos = (_data?['photos'] as List?) ?? [];
     final reports = (_data?['reports'] as List?) ?? [];
     return Scaffold(
-        appBar: AppBar(title: const Text('Teslim / iade kayıtları · Demo')),
+        appBar: AppBar(
+            title: const Text('Teslim / iade kayıtları · Demo'),
+            actions: [
+              IconButton(
+                  onPressed: _busy || _loading ? null : _refresh,
+                  tooltip: 'Yenile',
+                  icon: const Icon(Icons.refresh)),
+            ]),
         body: ListView(padding: const EdgeInsets.all(20), children: [
           const Text(
               'Aynı eşyanın aynı açıdan, benzer ışıkta ve arka planda fotoğraflarını çekin.'),
+          if (_status == 'Completed')
+            const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                    'Kiralama tamamlandı. İade fotoğrafları, iade QR kodu okutulmadan önce eklenir.')),
           if (_message != null)
             Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(_message!)),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy || _loading) const LinearProgressIndicator(),
           if (canUpload) ...[
             Text(
-                widget.status == 'Approved'
+                _status == 'Approved'
                     ? 'Teslim öncesi fotoğrafı'
                     : 'İade öncesi fotoğrafı',
                 style: Theme.of(context).textTheme.titleMedium),
