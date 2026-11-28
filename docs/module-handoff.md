@@ -74,9 +74,9 @@ identity handling is a single-demo-party prototype, not two-party authorization.
 - Flutter: 3 tests (reservation form state and HTTP request/conflict behavior).
 - Image comparison: 5 tests (identical, changed, textureless, corrupt and valid uploads).
 - Dart analysis: no issues.
-- Android APK: not verified in the Codex sandbox; Gradle rejects write access to
-  the Flutter SDK Gradle included-build directory. Run the native build from the
-  user's Android Studio/PowerShell environment during the deferred manual pass.
+- Android debug APK built successfully on 2026-11-28 using the Windows Flutter
+  and Android SDK toolchain. Output: `mobile/build/app/outputs/flutter-apk/app-debug.apk`.
+  Manual camera and QR tests are still pending.
 - iOS: platform files and camera/photo usage descriptions included; build not
   executed on Windows and requires macOS/Xcode.
 - All four PostgreSQL migrations and the overlap exclusion constraint were verified
