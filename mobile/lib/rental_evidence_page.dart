@@ -166,6 +166,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   }
 
   String _inconclusiveMessage(String? reason) => switch (reason) {
+        'lost_surface_detail' =>
+          'Fotoğraflardan biri çok parlak veya çok karanlık; yüzey ayrıntıları kaybolmuş. Daha dengeli ışıkta çekilmiş bir fotoğraf kullan.',
         'distributed_differences' =>
           'Farklar eşyanın kenarlarına veya geneline yayılıyor. Sistem ışık ve açı etkisini hasardan güvenilir biçimde ayıramıyor. İki fotoğrafı kendin incele; bu sonuç hasar olmadığı anlamına gelmez.',
         'localized_matches' =>
@@ -300,6 +302,14 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                           fontWeight: FontWeight.w800,
                           color: shareInk)),
                   const SizedBox(height: 12),
+                  if (_comparison!['comparisonMethod'] ==
+                      'multiscale_log_structure_v1')
+                    const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text(
+                            'Işık etkisi azaltılarak yüzey ayrıntıları karşılaştırıldı.',
+                            style:
+                                TextStyle(color: Colors.black54, height: 1.4))),
                   InfoPanel(
                       warning: true,
                       message: _comparison!['status'] == 'inconclusive'

@@ -183,3 +183,36 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   object selection; the exact phone selection was not logged. This is a regression
   observation on one pair, not an accuracy estimate or a labeled evaluation set.
 - Real user photos were kept outside the repository and were not committed.
+
+## Illumination-resistant structure comparison (2026-11-28)
+
+- `photometry.py` removes smooth log-intensity shading at two relative spatial
+  scales, with normalized convolution restricted to common valid pixels. A robust
+  single global contrast scale reduces gamma differences; fitting a per-pixel warp
+  or per-pixel intensity mapping is deliberately avoided to preserve local marks.
+- CLAHE stabilizes feature matching. Candidate regions require both normalized
+  structural dissimilarity and local-detail contrast. Connected pixel components
+  replace contour-area/opening filtering so thin scratches are retained.
+- Extreme changes in clipped dark/bright pixels yield `lost_surface_detail`:
+  normalization cannot reconstruct missing image information. Existing spatial,
+  overlap, geometry and widespread-difference review gates remain enabled.
+- Successful results include `comparisonMethod=multiscale_log_structure_v1`.
+  `similarity` now measures normalized structure, while `rawSimilarity` reports
+  uncorrected grayscale SSIM. Neither is a damage probability; clients must not
+  compare similarity scores across method versions as if they were equivalent.
+- Twenty Python tests pass. Controlled regressions cover exposure, smooth shading,
+  a soft hotspot, gamma, 2/3-pixel dark lines, 25-pixel dark patches and clipping.
+  Those synthetic defects do not establish performance on physical scratches.
+- A before/after benchmark on a generated texture and a cropped real mouse photo,
+  each with four synthetic lighting transforms, improved box-free comparison of
+  unchanged surfaces from 5/8 to 8/8 and synthetic scratch localization from 6/8 to
+  8/8. These are local regression counts, not population accuracy. Real photos stay
+  outside the repository. Broader labeled evaluation is still required.
+- The original pair of independently captured mouse images still returns
+  `distributed_differences` for the trial crop: illumination handling improved, but
+  viewpoint/curved-surface registration is not solved. Strong reflections, sharp
+  cast shadows, smooth stains and color-only damage remain important limitations.
+  A box-free result means no detected structural candidate, never damage-free.
+- Docker packaging includes the new module. No database/API credential changes
+  or external AI service are introduced.
+- Method background: [MIT Computational Photography: illumination effects](https://people.csail.mit.edu/fredo/comp-photo-book/08-single-image-computational-photography-09-illumination-related-effects-in-a-single-image.html).

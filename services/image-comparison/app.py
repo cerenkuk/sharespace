@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image, UnidentifiedImageError
 from fastapi import FastAPI, Form, HTTPException, UploadFile
 from skimage.metrics import structural_similarity
+from photometry import surface_difference
 
 app = FastAPI(title="ShareSpace image comparison")
 MAX_BYTES = 10 * 1024 * 1024
@@ -64,9 +65,15 @@ def compare_images(before, after, before_region=None, after_region=None):
     after = crop_region(after, after_region)
     gray_before = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY)
     gray_after = cv2.cvtColor(after, cv2.COLOR_BGR2GRAY)
+    clipped_before = float(((gray_before <= 4) | (gray_before >= 251)).mean())
+    clipped_after = float(((gray_after <= 4) | (gray_after >= 251)).mean())
+    if max(clipped_before, clipped_after) > 0.25 and abs(clipped_after - clipped_before) > 0.20:
+        return {"status": "inconclusive", "reason": "lost_surface_detail", "requiresHumanReview": True}
     orb = cv2.ORB_create(3000)
-    kp1, des1 = orb.detectAndCompute(gray_before, None)
-    kp2, des2 = orb.detectAndCompute(gray_after, None)
+    # Local contrast normalization also stabilizes feature matching under exposure changes.
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    kp1, des1 = orb.detectAndCompute(clahe.apply(gray_before), None)
+    kp2, des2 = orb.detectAndCompute(clahe.apply(gray_after), None)
     if des1 is None or des2 is None:
         return {"status": "inconclusive", "reason": "insufficient_features", "requiresHumanReview": True}
     pairs = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(des2, des1, k=2)
@@ -95,26 +102,21 @@ def compare_images(before, after, before_region=None, after_region=None):
     coverage = float(valid.mean())
     if coverage < 0.6:
         return {"status": "inconclusive", "reason": "insufficient_overlap", "requiresHumanReview": True}
+    aligned_gray = cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY)
     a = cv2.GaussianBlur(gray_before, (5, 5), 0)
-    b = cv2.GaussianBlur(cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY), (5, 5), 0)
-    # Correct small global exposure shifts; do not locally erase potential defects.
-    offset = float(np.median(a[valid].astype(float) - b[valid].astype(float)))
-    if abs(offset) > 35:
-        return {"status": "inconclusive", "reason": "lighting_changed", "requiresHumanReview": True}
-    b = np.clip(b.astype(np.float32) + offset, 0, 255).astype(np.uint8)
-    _, similarity = structural_similarity(a, b, full=True, data_range=255)
-    mask = ((similarity < 0.65) & valid).astype(np.uint8) * 255
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    b = cv2.GaussianBlur(aligned_gray, (5, 5), 0)
+    _, raw_similarity = structural_similarity(a, b, full=True, data_range=255)
+    similarity, mask = surface_difference(gray_before, aligned_gray, valid)
     changed_fraction = float(np.count_nonzero(mask) / np.count_nonzero(valid))
     if changed_fraction > 0.35:
         return {"status": "inconclusive", "reason": "large_scene_change", "requiresHumanReview": True}
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     boxes = []
-    for contour in contours:
-        if cv2.contourArea(contour) < max(100, h * w * 0.001):
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    for x, y, bw, bh, area in stats[1:]:
+        # Pixel area preserves thin scratches that contourArea/opening removed.
+        if area < max(30, h * w * 0.0003):
             continue
-        x, y, bw, bh = cv2.boundingRect(contour)
-        boxes.append({"x": x, "y": y, "width": bw, "height": bh})
+        boxes.append({"x": int(x), "y": int(y), "width": int(bw), "height": int(bh)})
     # Thin contour/edge differences can enclose most of the object despite a
     # small changed-pixel fraction. Do not present that as a localized finding.
     # Likewise, widespread differences may be lighting, parallax, or extensive
@@ -138,6 +140,8 @@ def compare_images(before, after, before_region=None, after_region=None):
         cv2.rectangle(annotated, (x, y), (x + bw, y + bh), (0, 0, 255), 2)
     ok, encoded = cv2.imencode(".jpg", annotated)
     return {"status": "review_required", "similarity": float(similarity[valid].mean()),
+            "rawSimilarity": float(raw_similarity[valid].mean()),
+            "comparisonMethod": "multiscale_log_structure_v1",
             "coverage": coverage, "changedFraction": changed_fraction,
             "comparisonScope": "selected_regions" if before_region is not None else "full_image",
             "boxes": boxes, "imageWidth": w, "imageHeight": h,
