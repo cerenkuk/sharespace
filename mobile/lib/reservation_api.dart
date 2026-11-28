@@ -46,11 +46,22 @@ class ReservationApi {
   }
 
   Future<Map<String, dynamic>> issueToken(String id, String purpose) async =>
-      (await _request('POST', '/api/demo/rentals/$id/tokens/$purpose'))
+      (await _request('POST', '/api/demo/rentals/$id/tokens/$purpose',
+              notFoundMessage:
+                  'Kiralama bulunamadı. Listeyi yenileyip doğru kaydı aç.',
+              conflictMessage:
+                  'Bu aşama tamamlanmış veya kiralamanın durumu değişmiş. Listeyi yenile.'))
           as Map<String, dynamic>;
 
   Future<void> verifyToken(Map<String, dynamic> payload) async {
-    await _request('POST', '/api/demo/rentals/verify', payload: payload);
+    await _request('POST', '/api/demo/rentals/verify',
+        payload: payload,
+        notFoundMessage:
+            'Bu QR kodunun kaydı bulunamadı. Kiracıdan seçilen kiralama için yeni bir kod oluşturmasını iste.',
+        conflictMessage:
+            'Kod daha önce kullanılmış, süresi dolmuş veya işlem durumu değişmiş. Listeyi yenile; işlem tamamlanmamışsa yeni kod kullan.',
+        badRequestMessage:
+            'QR kodunun içeriği geçersiz. ShareSpace içinden oluşturulan güncel kodu okut.');
   }
 
   Future<List<Map<String, dynamic>>> incoming() async =>
@@ -75,6 +86,7 @@ class ReservationApi {
   Future<dynamic> _request(String method, String path,
       {Map<String, dynamic>? payload,
       String? badRequestMessage,
+      String? notFoundMessage,
       String? conflictMessage,
       Duration timeout = const Duration(seconds: 15)}) async {
     final client = HttpClient()
@@ -89,15 +101,20 @@ class ReservationApi {
       final body =
           await response.transform(utf8.decoder).join().timeout(timeout);
       if (response.statusCode == 409) {
-        throw ReservationApiException(conflictMessage ??
-            'Rezervasyonun durumu değişmiş. Listeyi yenileyin.');
+        throw ReservationApiException(
+            conflictMessage ??
+                'Rezervasyonun durumu değişmiş. Listeyi yenileyin.',
+            statusCode: 409);
+      }
+      if (response.statusCode == 404 && notFoundMessage != null) {
+        throw ReservationApiException(notFoundMessage, statusCode: 404);
       }
       if (response.statusCode == 400 && badRequestMessage != null) {
-        throw ReservationApiException(badRequestMessage);
+        throw ReservationApiException(badRequestMessage, statusCode: 400);
       }
       if (response.statusCode != 200) {
-        throw const ReservationApiException(
-            'İşlem tamamlanamadı. Tekrar deneyin.');
+        throw ReservationApiException('İşlem tamamlanamadı. Tekrar deneyin.',
+            statusCode: response.statusCode);
       }
       return jsonDecode(body);
     } finally {
@@ -150,6 +167,7 @@ class ReservationApi {
 }
 
 class ReservationApiException implements Exception {
-  const ReservationApiException(this.message);
+  const ReservationApiException(this.message, {this.statusCode});
   final String message;
+  final int? statusCode;
 }

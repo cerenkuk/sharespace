@@ -216,3 +216,15 @@ identity handling is a single-demo-party prototype, not two-party authorization.
 - Docker packaging includes the new module. No database/API credential changes
   or external AI service are introduced.
 - Method background: [MIT Computational Photography: illumination effects](https://people.csail.mit.edu/fredo/comp-photo-book/08-single-image-computational-photography-09-illumination-related-effects-in-a-single-image.html).
+
+## QR error-message follow-up (2026-11-28)
+
+- A reported verification failure was followed by a read-only check showing the
+  latest demo reservation Active and its delivery token consumed at 22:34 local.
+  Delivery therefore persisted; the exact cause of the reported UI message was
+  not established. No rental status was manually changed during diagnosis.
+- QR API calls now distinguish missing-record (404), invalid-input (400) and
+  used/expired/state-conflict (409) responses with actionable Turkish messages.
+  `ReservationApiException.statusCode` retains the response code without exposing
+  QR contents. The existing status reconciliation after verification is retained.
+- Nine Flutter tests pass, including HTTP 404/409 QR message checks; analysis clean.

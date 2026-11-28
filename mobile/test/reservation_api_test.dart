@@ -4,6 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sharespace_mobile/reservation_api.dart';
 
 void main() {
+  for (final status in [404, 409]) {
+    test('QR verification explains HTTP $status without a generic failure',
+        () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final handled = server.first.then((request) async {
+        expect(request.uri.path, '/api/demo/rentals/verify');
+        await request.drain<void>();
+        request.response.statusCode = status;
+        await request.response.close();
+      });
+      try {
+        final api = ReservationApi(baseUrl: 'http://127.0.0.1:${server.port}');
+        await expectLater(
+            api.verifyToken({'purpose': 0}),
+            throwsA(isA<ReservationApiException>()
+                .having((error) => error.statusCode, 'HTTP status', status)
+                .having(
+                    (error) => error.message,
+                    'actionable message',
+                    contains(status == 404
+                        ? 'kaydı bulunamadı'
+                        : 'süresi dolmuş'))));
+        await handled;
+      } finally {
+        await server.close(force: true);
+      }
+    });
+  }
   test('compare sends both regions and binds them to photo IDs', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final payload = {
