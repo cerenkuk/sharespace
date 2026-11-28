@@ -51,7 +51,7 @@ produce inconclusive or false-positive results. Red boxes support human review;
 the service never decides liability or deducts deposits. Use controlled photo
 angles and a labeled evaluation set before reporting accuracy.
 
-## Manual test pack (deferred)
+## Manual test pack (partially completed)
 
 1. Create, reject/approve, cancel and rebook through mobile.
 2. Capture the delivery photo while Approved. In Rezervasyonlarım, show the QR
@@ -99,5 +99,39 @@ identity handling is a single-demo-party prototype, not two-party authorization.
 - USB testing requires `adb reverse tcp:5125 tcp:5125` after a disconnected or
   restarted debugging session. QR connection failures now identify connectivity.
 - Actual scene comparison displayed background/hand differences on an undamaged
-  mouse. Object isolation and accuracy evaluation remain outstanding; outputs
-  require human review and must not be treated as confirmed damage.
+  mouse. The new selected-region workflow below reduces outside-background
+  influence; accuracy evaluation on labeled real scenes remains outstanding.
+
+## Selected-region image comparison (2026-11-28)
+
+- Flutter now asks the user to draw an object rectangle in each photo before
+  comparison. The displayed image excludes letterboxing from normalized coordinates;
+  reverse drags and out-of-bounds drags are supported. Select the same complete
+  object face in both images, with as little hand/background as possible.
+- `POST /api/demo/evidence/{reservationId}/compare` accepts an optional JSON body:
+  `beforePhotoId`, `afterPhotoId`, `before` and `after`. Each region contains
+  normalized `x`, `y`, `width`, `height` in [0,1]. A missing body retains legacy
+  whole-image comparison. Flutter always sends selected regions and both IDs.
+- The API checks bounds and both latest photo IDs; stale selections return 409.
+  Regions are forwarded as `before_region` / `after_region` multipart JSON fields.
+  Python checks a minimum 64-pixel side after resizing the whole image to max 1200.
+  Original photos are never modified; no database migration is needed.
+- ORB/RANSAC now operates on cropped regions. Inlier spatial coverage, projected
+  quadrilateral geometry and overlap are checked. Small global exposure shifts are
+  compensated; large lighting or scene changes yield `inconclusive`, requiring
+  manual review. Large damage can also produce this result; it is not cleared.
+- `boxes`, `imageWidth` and `imageHeight` refer to the cropped delivery coordinate
+  frame. `annotatedImageBase64` is the aligned cropped return photo.
+  `comparisonScope=selected_regions` identifies successful scoped results.
+- This is user-assisted region selection, not automatic object segmentation.
+  Background or hands left inside a selected rectangle can still cause false
+  positives. No similarity value is a calibrated probability of damage.
+- Regression checks: 18 backend, 5 Flutter and 13 Python tests passed. New checks
+  cover changed backgrounds with unchanged objects, preserved object changes,
+  independent crop positions, exposure shifts, large changes, invalid/tiny regions,
+  coordinate mapping and stale photo IDs. Dart analysis is clean.
+- Live API/PostgreSQL/Python checks verified selected comparisons and 400/409
+  rejection paths; actual multipart parsing excluded a synthetic changed background.
+  An existing mouse photo pair with a trial crop returned `localized_matches`
+  rather than unreliable boxes. Phone verification of the new selector is pending.
+- Alignment reference: [OpenCV feature matching and homography](https://docs.opencv.org/4.x/d7/dff/tutorial_feature_homography.html).

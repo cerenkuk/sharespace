@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ShareSpace.Api.Persistence;
 using ShareSpace.Api.Reservations;
@@ -89,13 +91,19 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
     }
 
     [HttpPost("compare")]
-    public async Task<IActionResult> Compare(Guid reservationId, CancellationToken ct)
+    public async Task<IActionResult> Compare(Guid reservationId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ComparisonRequest? request, CancellationToken ct)
     {
         if (!environment.IsDevelopment() || !await Allowed(reservationId, ct)) return NotFound();
+        if (request is not null && (request.Before is null || request.After is null ||
+            !request.Before.IsValid() || !request.After.IsValid()))
+            return BadRequest(new ProblemDetails { Title = "Select a valid object region in both photos" });
         var photos = await database.RentalEvidence.Where(x => x.ReservationId == reservationId).OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
         var before = photos.FirstOrDefault(x => x.Purpose == VerificationPurpose.Delivery);
         var after = photos.FirstOrDefault(x => x.Purpose == VerificationPurpose.Return);
         if (before is null || after is null) return BadRequest(new ProblemDetails { Title = "Delivery and return photos are required" });
+        if (request is not null && (request.BeforePhotoId != before.Id || request.AfterPhotoId != after.Id))
+            return Conflict(new ProblemDetails { Title = "Photos changed; select the regions again" });
         var beforePath = Path.Combine(Root, before.StorageName);
         var afterPath = Path.Combine(Root, after.StorageName);
         if (!System.IO.File.Exists(beforePath) || !System.IO.File.Exists(afterPath))
@@ -103,8 +111,15 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
         using var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent(await System.IO.File.ReadAllBytesAsync(beforePath, ct)), "before", before.StorageName);
         form.Add(new ByteArrayContent(await System.IO.File.ReadAllBytesAsync(afterPath, ct)), "after", after.StorageName);
+        if (request is not null) {
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            form.Add(new StringContent(JsonSerializer.Serialize(request.Before, options)), "before_region");
+            form.Add(new StringContent(JsonSerializer.Serialize(request.After, options)), "after_region");
+        }
         try {
             using var response = await clients.CreateClient("image-comparison").PostAsync("compare", form, ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
+                return BadRequest(new ProblemDetails { Title = "Select a larger object region in both photos" });
             if (!response.IsSuccessStatusCode) return StatusCode(502, new ProblemDetails { Title = "Comparison could not be completed" });
             return Content(await response.Content.ReadAsStringAsync(ct), "application/json");
         } catch (HttpRequestException) { return StatusCode(503, new ProblemDetails { Title = "Comparison service unavailable" }); }
@@ -112,3 +127,9 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
     }
 }
 public sealed record DamageRequest(string Description);
+public sealed record ComparisonRequest(Guid BeforePhotoId, Guid AfterPhotoId, ComparisonRegion? Before, ComparisonRegion? After);
+public sealed record ComparisonRegion(double X, double Y, double Width, double Height)
+{
+    public bool IsValid() => double.IsFinite(X) && double.IsFinite(Y) && double.IsFinite(Width) && double.IsFinite(Height)
+        && X >= 0 && Y >= 0 && Width > 0 && Height > 0 && X + Width <= 1.000001 && Y + Height <= 1.000001;
+}

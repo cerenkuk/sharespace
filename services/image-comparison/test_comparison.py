@@ -1,9 +1,10 @@
 import unittest
 import io
+import asyncio
 import cv2
 import numpy as np
 from fastapi import HTTPException, UploadFile
-from app import compare_images, decode
+from app import compare, compare_images, crop_region, decode
 
 
 class ComparisonTests(unittest.TestCase):
@@ -28,6 +29,79 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(result["status"], "review_required")
         self.assertTrue(result["boxes"])
         self.assertTrue(result["requiresHumanReview"])
+
+    def scene_pair(self):
+        rng = np.random.default_rng(7)
+        before = rng.integers(0, 256, (600, 600, 3), dtype=np.uint8)
+        after = rng.integers(0, 256, (600, 600, 3), dtype=np.uint8)
+        after[150:450, 150:450] = before[150:450, 150:450]
+        region = {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}
+        return before, after, region
+
+    def test_selected_object_ignores_changed_background(self):
+        before, after, region = self.scene_pair()
+        result = compare_images(before, after, region, region)
+        self.assertEqual(result["status"], "review_required")
+        self.assertEqual(result["comparisonScope"], "selected_regions")
+        self.assertEqual(result["boxes"], [])
+        self.assertGreater(result["similarity"], 0.99)
+
+    def test_object_damage_is_retained_despite_changed_background(self):
+        before, after, region = self.scene_pair()
+        cv2.rectangle(after, (240, 240), (300, 300), (255, 255, 255), -1)
+        result = compare_images(before, after, region, region)
+        self.assertEqual(result["status"], "review_required")
+        self.assertTrue(result["boxes"])
+        self.assertTrue(any(b["x"] <= 120 <= b["x"] + b["width"] and
+                            b["y"] <= 120 <= b["y"] + b["height"] for b in result["boxes"]))
+
+    def test_object_translation_with_independent_regions(self):
+        before, after, region = self.scene_pair()
+        after[90:390, 210:510] = before[150:450, 150:450]
+        second = {"x": 0.35, "y": 0.15, "width": 0.5, "height": 0.5}
+        result = compare_images(before, after, region, second)
+        self.assertEqual(result["boxes"], [])
+        self.assertGreater(result["similarity"], 0.99)
+
+    def test_mild_exposure_shift_does_not_mark_damage(self):
+        rng = np.random.default_rng(42)
+        before = rng.integers(20, 220, (400, 400, 3), dtype=np.uint8)
+        after = (before.astype(np.int16) + 15).astype(np.uint8)
+        result = compare_images(before, after)
+        self.assertEqual(result["status"], "review_required")
+        self.assertEqual(result["boxes"], [])
+
+    def test_large_change_is_inconclusive_instead_of_large_damage_box(self):
+        rng = np.random.default_rng(42)
+        before = rng.integers(0, 256, (400, 400, 3), dtype=np.uint8)
+        after = before.copy()
+        after[80:330, 80:330] = 255
+        result = compare_images(before, after)
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertNotIn("boxes", result)
+
+    def test_invalid_and_too_small_regions_are_rejected(self):
+        image = np.zeros((400, 400, 3), dtype=np.uint8)
+        for region in [[], {}, {"x": -0.1, "y": 0, "width": 1, "height": 1},
+                       {"x": 0.5, "y": 0, "width": 1, "height": 1},
+                       {"x": 0, "y": 0, "width": float("nan"), "height": 1},
+                       {"x": 0, "y": 0, "width": 0.05, "height": 1}]:
+            with self.subTest(region=region), self.assertRaises(HTTPException):
+                crop_region(image, region)
+
+    def test_region_pair_is_required(self):
+        before, after, region = self.scene_pair()
+        with self.assertRaises(HTTPException):
+            compare_images(before, after, region, None)
+
+    def test_upload_regions_reach_comparison(self):
+        import json
+        before, after, region = self.scene_pair()
+        files = {name: UploadFile(filename=name + '.png', file=io.BytesIO(cv2.imencode('.png', image)[1].tobytes()))
+                 for name, image in [('before', before), ('after', after)]}
+        result = asyncio.run(compare(files['before'], files['after'], json.dumps(region), json.dumps(region)))
+        self.assertEqual(result['comparisonScope'], 'selected_regions')
+        self.assertEqual(result['boxes'], [])
 
 
 class UploadTests(unittest.IsolatedAsyncioTestCase):

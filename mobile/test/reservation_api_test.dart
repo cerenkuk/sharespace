@@ -4,6 +4,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sharespace_mobile/reservation_api.dart';
 
 void main() {
+  test('compare sends both regions and binds them to photo IDs', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final payload = {
+      'beforePhotoId': 'before',
+      'afterPhotoId': 'after',
+      'before': {'x': 0.2, 'y': 0.1, 'width': 0.5, 'height': 0.7},
+      'after': {'x': 0.3, 'y': 0.2, 'width': 0.5, 'height': 0.7},
+    };
+    final handled = server.first.then((request) async {
+      expect(request.uri.path, '/api/demo/evidence/rental/compare');
+      expect(jsonDecode(await utf8.decoder.bind(request).join()), payload);
+      request.response
+          .write(jsonEncode({'status': 'review_required', 'boxes': []}));
+      await request.response.close();
+    });
+    try {
+      final api = ReservationApi(baseUrl: 'http://127.0.0.1:${server.port}');
+      expect((await api.compare('rental', regions: payload))['status'],
+          'review_required');
+      await handled;
+    } finally {
+      await server.close(force: true);
+    }
+  });
   test('create sends local calendar dates and reads reservation ID', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final handled = server.first.then((request) async {

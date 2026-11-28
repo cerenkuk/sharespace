@@ -1,10 +1,12 @@
 """Visual difference prototype; results require human review, not damage adjudication."""
 import base64
 import io
+import json
+import math
 import cv2
 import numpy as np
 from PIL import Image, UnidentifiedImageError
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, Form, HTTPException, UploadFile
 from skimage.metrics import structural_similarity
 
 app = FastAPI(title="ShareSpace image comparison")
@@ -35,7 +37,31 @@ async def decode(upload: UploadFile):
     return cv2.resize(image, (int(w * scale), int(h * scale)))
 
 
-def compare_images(before, after):
+def crop_region(image, region):
+    """Normalized coordinates refer to the decoded image, never the screen."""
+    if region is None:
+        return image
+    if not isinstance(region, dict) or set(region) != {"x", "y", "width", "height"}:
+        raise HTTPException(422, "Invalid comparison region")
+    values = [region[key] for key in ("x", "y", "width", "height")]
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
+        raise HTTPException(422, "Invalid comparison region")
+    x, y, width, height = values
+    if x < 0 or y < 0 or width <= 0 or height <= 0 or x + width > 1.000001 or y + height > 1.000001:
+        raise HTTPException(422, "Comparison region is outside image")
+    h, w = image.shape[:2]
+    left, top = round(x * w), round(y * h)
+    right, bottom = min(w, round((x + width) * w)), min(h, round((y + height) * h))
+    if min(right - left, bottom - top) < 64:
+        raise HTTPException(422, "Select a larger object region (minimum 64 pixels)")
+    return image[top:bottom, left:right].copy()
+
+
+def compare_images(before, after, before_region=None, after_region=None):
+    if (before_region is None) != (after_region is None):
+        raise HTTPException(422, "Select regions in both photos")
+    before = crop_region(before, before_region)
+    after = crop_region(after, after_region)
     gray_before = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY)
     gray_after = cv2.cvtColor(after, cv2.COLOR_BGR2GRAY)
     orb = cv2.ORB_create(3000)
@@ -50,9 +76,19 @@ def compare_images(before, after):
     src = np.float32([kp2[m.queryIdx].pt for m in matches]).reshape(-1, 1, 2)
     dst = np.float32([kp1[m.trainIdx].pt for m in matches]).reshape(-1, 1, 2)
     matrix, inliers = cv2.findHomography(src, dst, cv2.RANSAC, 4)
-    if matrix is None or inliers is None or float(inliers.mean()) < 0.4:
+    if matrix is None or not np.isfinite(matrix).all() or inliers is None or float(inliers.mean()) < 0.4:
         return {"status": "inconclusive", "reason": "alignment_failed", "requiresHumanReview": True}
     h, w = gray_before.shape
+    # A few matching marks in one corner cannot justify a whole-object comparison.
+    points = dst[inliers.ravel().astype(bool)].reshape(-1, 2)
+    if cv2.contourArea(cv2.convexHull(points)) / (h * w) < 0.05:
+        return {"status": "inconclusive", "reason": "localized_matches", "requiresHumanReview": True}
+    ah, aw = gray_after.shape
+    corners = np.float32([[0, 0], [aw - 1, 0], [aw - 1, ah - 1], [0, ah - 1]]).reshape(-1, 1, 2)
+    projected = cv2.perspectiveTransform(corners, matrix)
+    projected_area = abs(cv2.contourArea(projected))
+    if not np.isfinite(projected).all() or not cv2.isContourConvex(projected) or not 0.4 < projected_area / (h * w) < 2.5:
+        return {"status": "inconclusive", "reason": "implausible_alignment", "requiresHumanReview": True}
     aligned = cv2.warpPerspective(after, matrix, (w, h))
     valid = cv2.warpPerspective(np.full(gray_after.shape, 255, np.uint8), matrix, (w, h))
     valid = cv2.erode(valid, np.ones((11, 11), np.uint8)) > 250
@@ -61,9 +97,17 @@ def compare_images(before, after):
         return {"status": "inconclusive", "reason": "insufficient_overlap", "requiresHumanReview": True}
     a = cv2.GaussianBlur(gray_before, (5, 5), 0)
     b = cv2.GaussianBlur(cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY), (5, 5), 0)
+    # Correct small global exposure shifts; do not locally erase potential defects.
+    offset = float(np.median(a[valid].astype(float) - b[valid].astype(float)))
+    if abs(offset) > 35:
+        return {"status": "inconclusive", "reason": "lighting_changed", "requiresHumanReview": True}
+    b = np.clip(b.astype(np.float32) + offset, 0, 255).astype(np.uint8)
     _, similarity = structural_similarity(a, b, full=True, data_range=255)
     mask = ((similarity < 0.65) & valid).astype(np.uint8) * 255
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    changed_fraction = float(np.count_nonzero(mask) / np.count_nonzero(valid))
+    if changed_fraction > 0.35:
+        return {"status": "inconclusive", "reason": "large_scene_change", "requiresHumanReview": True}
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     boxes = []
     annotated = aligned.copy()
@@ -75,7 +119,9 @@ def compare_images(before, after):
         cv2.rectangle(annotated, (x, y), (x + bw, y + bh), (0, 0, 255), 2)
     ok, encoded = cv2.imencode(".jpg", annotated)
     return {"status": "review_required", "similarity": float(similarity[valid].mean()),
-            "coverage": coverage, "boxes": boxes, "imageWidth": w, "imageHeight": h,
+            "coverage": coverage, "changedFraction": changed_fraction,
+            "comparisonScope": "selected_regions" if before_region is not None else "full_image",
+            "boxes": boxes, "imageWidth": w, "imageHeight": h,
             "annotatedImageBase64": base64.b64encode(encoded).decode() if ok else None,
             "requiresHumanReview": True,
             "notice": "Lighting, angle and background changes can cause differences. This is not a damage decision."}
@@ -87,11 +133,16 @@ def health():
 
 
 @app.post("/compare")
-async def compare(before: UploadFile, after: UploadFile):
+async def compare(before: UploadFile, after: UploadFile,
+                  before_region: str | None = Form(None), after_region: str | None = Form(None)):
+    try:
+        regions = [json.loads(value) if value is not None else None for value in (before_region, after_region)]
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Invalid comparison region JSON")
     first, second = await decode(before), await decode(after)
     # Keep CPU work outside the asynchronous request loop.
     from starlette.concurrency import run_in_threadpool
-    return await run_in_threadpool(compare_images, first, second)
+    return await run_in_threadpool(compare_images, first, second, *regions)
 
 
 @app.post("/validate")

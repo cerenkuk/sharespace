@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'reservation_api.dart';
+import 'object_region_page.dart';
 
 class RentalEvidencePage extends StatefulWidget {
   const RentalEvidencePage(
@@ -89,6 +90,47 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
           _status == 'Approved' ? 'Delivery' : 'Return', image.path);
     }, 'Fotoğraf işlemi tamamlandı.');
   }
+
+  Future<void> _compare(List<dynamic> photos) async {
+    // The API compares the latest pair; bind selections to those exact photo IDs.
+    final sorted = List<dynamic>.of(photos)
+      ..sort((a, b) => DateTime.parse(b['createdAtUtc'] as String)
+          .compareTo(DateTime.parse(a['createdAtUtc'] as String)));
+    final before = sorted.firstWhere((p) => p['purpose'] == 0);
+    final after = sorted.firstWhere((p) => p['purpose'] == 1);
+    Future<Map<String, dynamic>?> select(dynamic photo, String title) =>
+        Navigator.of(context).push<Map<String, dynamic>>(MaterialPageRoute(
+          builder: (_) => ObjectRegionPage(
+            title: title,
+            imageUrl:
+                '${_api.baseUrl}/api/demo/evidence/${widget.reservationId}/photos/${photo['id']}',
+          ),
+        ));
+    final first = await select(before, '1/2 · Teslimde eşya alanı');
+    if (!mounted || first == null) return;
+    final second = await select(after, '2/2 · İadede eşya alanı');
+    if (!mounted || second == null) return;
+    await _run(() async {
+      final result = await _api.compare(widget.reservationId, regions: {
+        'beforePhotoId': before['id'],
+        'afterPhotoId': after['id'],
+        'before': first,
+        'after': second,
+      });
+      if (mounted) setState(() => _comparison = result);
+    }, 'Seçilen alanlar karşılaştırıldı; sonucu insan incelemesiyle değerlendirin.');
+  }
+
+  String _inconclusiveMessage(String? reason) => switch (reason) {
+        'localized_matches' =>
+          'Eşyanın yeterli bölümünde eşleşme bulunamadı. Daha net ve benzer açıdan fotoğraflar seçin.',
+        'lighting_changed' =>
+          'Işık farkı fazla. Benzer ışıkta çekilmiş fotoğraflar kullanın.',
+        'large_scene_change' =>
+          'Seçilen alanlar çok farklı. Aynı eşyanın aynı yüzünü seçin; büyük değişiklikleri elle inceleyin.',
+        _ =>
+          'Seçilen alanlar güvenilir biçimde hizalanamadı. Eşyanın aynı yüzünü seçip benzer açıyla tekrar deneyin.',
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -182,15 +224,14 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                       !photos.any((p) => p['purpose'] == 0) ||
                       !photos.any((p) => p['purpose'] == 1)
                   ? null
-                  : () => _run(() async {
-                        final result = await _api.compare(widget.reservationId);
-                        if (mounted) setState(() => _comparison = result);
-                      }, 'Karşılaştırma tamamlandı; sonucu insan incelemesiyle değerlendirin.'),
+                  : () => _compare(photos),
               child: const Text('Teslim ve iadeyi karşılaştır')),
           if (_comparison != null) ...[
             Text(_comparison!['status'] == 'inconclusive'
-                ? 'Görseller güvenilir biçimde hizalanamadı. Benzer açıyla tekrar fotoğraf çekin.'
-                : 'Olası görsel farklılıklar işaretlendi. Bu sonuç kesin hasar kararı değildir.'),
+                ? _inconclusiveMessage(_comparison!['reason'] as String?)
+                : (_comparison!['boxes'] as List).isEmpty
+                    ? 'Seçilen alanda belirgin görsel fark işaretlenmedi. Bu sonuç hasar olmadığını kanıtlamaz.'
+                    : 'Seçilen alandaki olası görsel farklılıklar işaretlendi. Bu sonuç kesin hasar kararı değildir.'),
             if (_comparison!['annotatedImageBase64'] != null)
               Image.memory(
                   base64Decode(_comparison!['annotatedImageBase64'] as String)),
