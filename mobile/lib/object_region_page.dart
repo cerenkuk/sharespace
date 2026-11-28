@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'share_ui.dart';
 
 /// Coordinates always refer to the displayed image, excluding letterboxing.
 class ObjectRegionPage extends StatefulWidget {
@@ -19,6 +20,7 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
   double _ratio = 1;
   int _width = 0, _height = 0;
   Rect? _region;
+  int _selectionVersion = 0;
   String? _error;
 
   @override
@@ -73,8 +75,10 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
           child: Column(children: [
         const Padding(
             padding: EdgeInsets.all(16),
-            child: Text('Parmağınızla eşyanın çevresine bir dikdörtgen çizin. '
-                'Eşyanın tamamını alın; el ve arka planı mümkün olduğunca dışarıda bırakın.')),
+            child: InfoPanel(
+                title: 'Eşyanın tamamını çerçevele',
+                message:
+                    'Parmağını bir köşeden diğerine sürükle. Çok dar seçme; eşyanın aynı yüzü iki fotoğrafta da görünmeli.')),
         Expanded(
             child: _bytes == null
                 ? Center(
@@ -85,6 +89,7 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
                     child: AspectRatio(
                         aspectRatio: _ratio,
                         child: RegionSelectionCanvas(
+                          key: ValueKey(_selectionVersion),
                           onChanged: (value) => setState(() => _region = value),
                           child: Image.memory(_bytes!, fit: BoxFit.fill),
                         )))),
@@ -92,18 +97,31 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
             padding: const EdgeInsets.all(16),
             child: Column(children: [
               Text(valid
-                  ? 'Seçilen alan karşılaştırılacak.'
-                  : 'Eşyanın bulunduğu alanı seçin (en az 64 × 64 piksel).'),
-              FilledButton(
-                  onPressed: valid
-                      ? () => Navigator.pop(context, {
-                            'x': _region!.left,
-                            'y': _region!.top,
-                            'width': _region!.width,
-                            'height': _region!.height,
-                          })
-                      : null,
-                  child: const Text('Bu alanı kullan')),
+                  ? 'Çerçeve hazır. İstersen tekrar çizerek değiştirebilirsin.'
+                  : _region == null
+                      ? 'Başlamak için fotoğrafın üzerinde sürükle.'
+                      : 'Alan çok küçük. Eşyanın tamamını içine al.'),
+              TextButton(
+                  onPressed: _region == null
+                      ? null
+                      : () => setState(() {
+                            _region = null;
+                            _selectionVersion++;
+                          }),
+                  child: const Text('Seçimi temizle')),
+              SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                      onPressed: valid
+                          ? () => Navigator.pop(context, {
+                                'x': _region!.left,
+                                'y': _region!.top,
+                                'width': _region!.width,
+                                'height': _region!.height,
+                              })
+                          : null,
+                      icon: const Icon(Icons.check),
+                      label: const Text('Bu alanla devam et'))),
             ])),
       ])),
     );
@@ -145,6 +163,11 @@ class _RegionSelectionCanvasState extends State<RegionSelectionCanvas> {
           child: Stack(fit: StackFit.expand, children: [
             widget.child,
             if (_region != null)
+              Positioned.fill(
+                  child: IgnorePointer(
+                      child: CustomPaint(
+                          painter: _SelectionShadePainter(_region!)))),
+            if (_region != null)
               Positioned(
                 left: _region!.left * constraints.maxWidth,
                 top: _region!.top * constraints.maxHeight,
@@ -153,11 +176,33 @@ class _RegionSelectionCanvasState extends State<RegionSelectionCanvas> {
                 child: IgnorePointer(
                     child: Container(
                         decoration: BoxDecoration(
-                  color: Colors.blue.withValues(alpha: 0.12),
-                  border: Border.all(color: Colors.blue, width: 3),
+                  border: Border.all(color: sharePrimary, width: 3),
                 ))),
               ),
           ]),
         );
       });
+}
+
+class _SelectionShadePainter extends CustomPainter {
+  const _SelectionShadePainter(this.region);
+  final Rect region;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final hole = Rect.fromLTWH(
+        region.left * size.width,
+        region.top * size.height,
+        region.width * size.width,
+        region.height * size.height);
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRect(hole);
+    canvas.drawPath(
+        path, Paint()..color = Colors.black.withValues(alpha: 0.45));
+  }
+
+  @override
+  bool shouldRepaint(_SelectionShadePainter oldDelegate) =>
+      oldDelegate.region != region;
 }

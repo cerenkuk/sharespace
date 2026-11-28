@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'reservation_api.dart';
 import 'rental_qr_page.dart';
+import 'share_ui.dart';
 
 class IncomingRequestsPage extends StatefulWidget {
   const IncomingRequestsPage({super.key});
@@ -21,7 +22,45 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
     _requests = _api.incoming();
   }
 
-  void _reload() => setState(() => _requests = _api.incoming());
+  Future<void> _reload() async {
+    final next = _api.incoming();
+    setState(() => _requests = next);
+    try {
+      await next;
+    } catch (_) {/* Rendered by FutureBuilder. */}
+  }
+
+  Future<void> _scan(Map<String, dynamic> item) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final current = await _api.getReservation(item['id'] as String);
+      if (!mounted) return;
+      if (!['Approved', 'Active'].contains(current['status'])) {
+        await _reload();
+        return;
+      }
+      final delivery = current['status'] == 'Approved';
+      final verified = await Navigator.of(context).push<bool>(MaterialPageRoute(
+          builder: (_) => RentalQrPage(
+              reservationId: item['id'] as String,
+              purpose: delivery ? 'Delivery' : 'Return',
+              scanOnly: true)));
+      if (!mounted) return;
+      await _reload();
+      if (verified == true) {
+        _messengerKey.currentState?.showSnackBar(SnackBar(
+            content: Text(delivery
+                ? 'Teslim kaydı doğrulandı. Kiralama sürüyor.'
+                : 'İade kaydı doğrulandı. Kiralama tamamlandı.')));
+      }
+    } catch (_) {
+      _messengerKey.currentState?.showSnackBar(const SnackBar(
+          content: Text('Bağlantı kurulamadı. Tekrar deneyin.')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _decide(Map<String, dynamic> item, bool approve) async {
     if (_busy) return;
@@ -75,8 +114,11 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
   Widget build(BuildContext context) => ScaffoldMessenger(
       key: _messengerKey,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Gelen talepler · Demo'), actions: [
-          IconButton(onPressed: _reload, icon: const Icon(Icons.refresh))
+        appBar: AppBar(title: const Text('Gelen talepler'), actions: [
+          IconButton(
+              onPressed: _busy ? null : _reload,
+              tooltip: 'Yenile',
+              icon: const Icon(Icons.refresh))
         ]),
         body: FutureBuilder<List<Map<String, dynamic>>>(
             future: _requests,
@@ -94,61 +136,79 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
               if (items.isEmpty) {
                 return const Center(child: Text('Gelen talep yok.'));
               }
-              return ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: items
-                      .map((item) => Card(
-                              child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                      '${item['startDate']} – ${item['endDate']}'),
-                                  Text('${item['status']}'),
-                                  if (item['status'] == 'Approved' ||
-                                      item['status'] == 'Active')
-                                    OutlinedButton(
-                                      onPressed: () async {
-                                        final delivery =
-                                            item['status'] == 'Approved';
-                                        final verified =
-                                            await Navigator.of(context)
-                                                .push<bool>(
-                                          MaterialPageRoute(
-                                              builder: (_) => RentalQrPage(
-                                                    reservationId:
-                                                        item['id'] as String,
-                                                    purpose: delivery
-                                                        ? 'Delivery'
-                                                        : 'Return',
-                                                    scanOnly: true,
-                                                  )),
-                                        );
-                                        if (mounted && verified == true) {
-                                          _reload();
-                                        }
-                                      },
-                                      child: Text(item['status'] == 'Approved'
-                                          ? 'Teslim QR kodunu okut'
-                                          : 'İade QR kodunu okut'),
-                                    ),
-                                  if (item['status'] == 'Pending')
-                                    Row(children: [
-                                      TextButton(
-                                          onPressed: _busy
-                                              ? null
-                                              : () => _decide(item, false),
-                                          child: const Text('Reddet')),
-                                      FilledButton(
-                                          onPressed: _busy
-                                              ? null
-                                              : () => _decide(item, true),
-                                          child: const Text('Onayla')),
+              return RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: items
+                          .map((item) => SectionCard(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(children: [
+                                        const Expanded(
+                                            child: Text('Deneme eşyası',
+                                                style: TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w700))),
+                                        StatusBadge(item['status'] as String)
+                                      ]),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                          '${friendlyDate(item['startDate'])} → ${friendlyDate(item['endDate'])}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                          'Kiralama #${(item['id'] as String).substring(0, 8)}',
+                                          style: const TextStyle(
+                                              color: Colors.black54,
+                                              fontSize: 12)),
+                                      if (item['status'] == 'Approved' ||
+                                          item['status'] == 'Active')
+                                        Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 16),
+                                            child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  const Text(
+                                                      'Kiracının gösterdiği QR kodunu kameranla okut.',
+                                                      style: TextStyle(
+                                                          color:
+                                                              Colors.black54)),
+                                                  const SizedBox(height: 10),
+                                                  FilledButton.icon(
+                                                      onPressed: _busy
+                                                          ? null
+                                                          : () => _scan(item),
+                                                      icon: const Icon(Icons
+                                                          .qr_code_scanner),
+                                                      label: Text(item[
+                                                                  'status'] ==
+                                                              'Approved'
+                                                          ? 'Teslim kodunu okut'
+                                                          : 'İade kodunu okut')),
+                                                ])),
+                                      if (item['status'] == 'Pending')
+                                        Wrap(spacing: 12, children: [
+                                          TextButton(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => _decide(item, false),
+                                              child: const Text('Reddet')),
+                                          FilledButton(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => _decide(item, true),
+                                              child: const Text('Onayla')),
+                                        ]),
                                     ]),
-                                ]),
-                          )))
-                      .toList());
+                              ))
+                          .toList()));
             }),
       ));
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'reservation_api.dart';
-import 'rental_qr_page.dart';
 import 'rental_evidence_page.dart';
+import 'share_ui.dart';
 
 class ReservationListPage extends StatefulWidget {
   const ReservationListPage({super.key});
@@ -15,6 +15,7 @@ class _ReservationListPageState extends State<ReservationListPage> {
       baseUrl: const String.fromEnvironment('API_BASE_URL',
           defaultValue: 'http://10.0.2.2:5125'));
   late Future<List<Map<String, dynamic>>> _items;
+  bool _activeOnly = false;
 
   @override
   void initState() {
@@ -34,65 +35,27 @@ class _ReservationListPageState extends State<ReservationListPage> {
     } catch (_) {/* FutureBuilder displays the error. */}
   }
 
-  String _status(String status) =>
-      const {
-        'Pending': 'Onay bekliyor',
-        'Approved': 'Onaylandı',
-        'Cancelled': 'İptal edildi',
-        'Rejected': 'Reddedildi',
-        'Active': 'Kiralama sürüyor',
-        'Completed': 'Tamamlandı',
-      }[status] ??
-      status;
+  String _status(String status) => rentalStatusLabel(status);
 
   Future<void> _detail(Map<String, dynamic> item) async {
-    if (item['status'] == 'Approved' ||
-        item['status'] == 'Active' ||
-        item['status'] == 'Completed') {
-      final choice = await showDialog<String>(
-          context: context,
-          builder: (context) => SimpleDialog(
-                title: const Text('Kiralama işlemleri'),
-                children: [
-                  if (item['status'] != 'Completed')
-                    SimpleDialogOption(
-                        onPressed: () => Navigator.pop(context, 'qr'),
-                        child: Text(item['status'] == 'Approved'
-                            ? 'Teslim QR kodu'
-                            : 'İade QR kodu')),
-                  SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, 'evidence'),
-                      child: const Text('Fotoğraflar / hasar / karşılaştırma')),
-                  SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, 'detail'),
-                      child: const Text('Detay / iptal')),
-                ],
-              ));
-      if (!mounted || choice == null) return;
-      if (choice == 'evidence') {
-        await Navigator.of(context).push<void>(MaterialPageRoute(
-            builder: (_) => RentalEvidencePage(
-                reservationId: item['id'] as String,
-                status: item['status'] as String)));
-        return;
+    try {
+      item = await _api.getReservation(item['id'] as String);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Güncel durum alınamadı. Tekrar deneyin.')));
       }
-      if (choice == 'qr') {
-        await Navigator.of(context).push<bool>(MaterialPageRoute(
-            builder: (_) => RentalQrPage(
-                reservationId: item['id'] as String,
-                purpose:
-                    item['status'] == 'Approved' ? 'Delivery' : 'Return')));
-        if (mounted) await _refresh();
-        return;
-      }
+      return;
     }
+    if (!mounted) return;
     final cancellable =
         item['status'] == 'Pending' || item['status'] == 'Approved';
     final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
               title: const Text('Rezervasyon detayı'),
-              content: Text('Tarih: ${item['startDate']} – ${item['endDate']}\n'
+              content: Text(
+                  'Tarih: ${friendlyDate(item['startDate'])} – ${friendlyDate(item['endDate'])}\n'
                   'Durum: ${_status(item['status'] as String)}\n\nRezervasyon no: ${item['id']}'),
               actions: [
                 TextButton(
@@ -138,7 +101,7 @@ class _ReservationListPageState extends State<ReservationListPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Rezervasyonlarım'), actions: [
+        appBar: AppBar(title: const Text('Kiralamalarım'), actions: [
           IconButton(
               onPressed: _refresh,
               tooltip: 'Yenile',
@@ -158,30 +121,104 @@ class _ReservationListPageState extends State<ReservationListPage> {
                       onPressed: _refresh, child: const Text('Tekrar dene')),
                 ]));
               }
-              final items = snapshot.data!;
+              final items = snapshot.data!
+                  .where((item) =>
+                      !_activeOnly ||
+                      ['Pending', 'Approved', 'Active']
+                          .contains(item['status']))
+                  .toList();
               return RefreshIndicator(
                   onRefresh: _refresh,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
-                    children: items.isEmpty
-                        ? [
-                            const Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text('Henüz rezervasyon talebiniz yok.'))
-                          ]
-                        : items
-                            .map((item) => Card(
-                                    child: ListTile(
-                                  leading: const Icon(Icons.event_note),
-                                  title: Text(
-                                      '${item['startDate']} – ${item['endDate']}'),
-                                  subtitle:
-                                      Text(_status(item['status'] as String)),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () => _detail(item),
-                                )))
-                            .toList(),
+                    children: [
+                      const Text('Kiralama yolculuğun',
+                          style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              color: shareInk)),
+                      const SizedBox(height: 6),
+                      const Text(
+                          'Fotoğrafları kaydet, teslim ve iadeyi takip et.'),
+                      const SizedBox(height: 16),
+                      Wrap(spacing: 8, children: [
+                        ChoiceChip(
+                            label: const Text('Tümü'),
+                            selected: !_activeOnly,
+                            onSelected: (_) =>
+                                setState(() => _activeOnly = false)),
+                        ChoiceChip(
+                            label: const Text('Devam edenler'),
+                            selected: _activeOnly,
+                            onSelected: (_) =>
+                                setState(() => _activeOnly = true)),
+                      ]),
+                      const SizedBox(height: 16),
+                      ...(items.isEmpty
+                          ? [
+                              const Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child:
+                                      Text('Bu görünümde kiralama bulunmuyor.'))
+                            ]
+                          : items
+                              .map((item) => SectionCard(
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                        Row(children: [
+                                          const Icon(Icons.inventory_2_outlined,
+                                              color: sharePrimary),
+                                          const SizedBox(width: 8),
+                                          const Expanded(
+                                              child: Text('Deneme eşyası',
+                                                  style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700))),
+                                          StatusBadge(item['status'] as String),
+                                        ]),
+                                        const SizedBox(height: 14),
+                                        Text(
+                                            '${friendlyDate(item['startDate'])} → ${friendlyDate(item['endDate'])}',
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w600)),
+                                        if (['Approved', 'Active', 'Completed']
+                                            .contains(item['status'])) ...[
+                                          const SizedBox(height: 18),
+                                          RentalProgress(
+                                              item['status'] as String),
+                                          const SizedBox(height: 18),
+                                          FilledButton.icon(
+                                              icon: const Icon(
+                                                  Icons.photo_library_outlined),
+                                              onPressed: () async {
+                                                await Navigator.of(context).push<
+                                                        void>(
+                                                    MaterialPageRoute(
+                                                        builder: (_) =>
+                                                            RentalEvidencePage(
+                                                                reservationId:
+                                                                    item['id']
+                                                                        as String,
+                                                                status: item[
+                                                                        'status']
+                                                                    as String)));
+                                                if (mounted) await _refresh();
+                                              },
+                                              label: Text(item['status'] ==
+                                                      'Completed'
+                                                  ? 'Fotoğraflar ve kayıtlar'
+                                                  : 'Teslim / iade adımlarını aç')),
+                                        ],
+                                        TextButton(
+                                            onPressed: () => _detail(item),
+                                            child: const Text(
+                                                'Rezervasyon detayı')),
+                                      ])))
+                              .toList()),
+                    ],
                   ));
             }),
       );

@@ -3,20 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'reservation_api.dart';
 import 'object_region_page.dart';
+import 'rental_qr_page.dart';
+import 'share_ui.dart';
 
 class RentalEvidencePage extends StatefulWidget {
   const RentalEvidencePage(
-      {required this.reservationId, required this.status, super.key});
+      {required this.reservationId, required this.status, this.api, super.key});
   final String reservationId;
   final String status;
+  final ReservationApi? api;
   @override
   State<RentalEvidencePage> createState() => _RentalEvidencePageState();
 }
 
 class _RentalEvidencePageState extends State<RentalEvidencePage> {
-  final _api = ReservationApi(
-      baseUrl: const String.fromEnvironment('API_BASE_URL',
-          defaultValue: 'http://10.0.2.2:5125'));
+  late final _api = widget.api ??
+      ReservationApi(
+          baseUrl: const String.fromEnvironment('API_BASE_URL',
+              defaultValue: 'http://10.0.2.2:5125'));
   final _description = TextEditingController();
   bool _busy = false;
   bool _loading = true;
@@ -24,6 +28,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   String? _message;
   Map<String, dynamic>? _data;
   Map<String, dynamic>? _comparison;
+  bool _messageWarning = false;
+  final _resultKey = GlobalKey();
   @override
   void initState() {
     super.initState();
@@ -51,6 +57,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
       if (mounted) {
         setState(() {
           _status = null;
+          _messageWarning = true;
           _message = 'Güncel kiralama durumu alınamadı. Yenilemeyi deneyin.';
         });
       }
@@ -64,6 +71,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
     setState(() {
       _busy = true;
       _message = null;
+      _messageWarning = false;
     });
     try {
       await action();
@@ -75,6 +83,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
         setState(() => _message = error is ReservationApiException
             ? error.message
             : 'İşlem tamamlanamadı. Sunucu bağlantısını kontrol edin.');
+        setState(() => _messageWarning = true);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -82,13 +91,39 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   }
 
   Future<void> _photo(ImageSource source) async {
-    await _run(() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
       final image = await ImagePicker()
           .pickImage(source: source, imageQuality: 85, maxWidth: 2000);
+      if (!mounted) return;
+      setState(() => _busy = false);
       if (image == null) return;
-      await _api.uploadPhoto(widget.reservationId,
-          _status == 'Approved' ? 'Delivery' : 'Return', image.path);
-    }, 'Fotoğraf işlemi tamamlandı.');
+      await _run(() async {
+        await _api.uploadPhoto(widget.reservationId,
+            _status == 'Approved' ? 'Delivery' : 'Return', image.path);
+        _comparison = null;
+      }, 'Fotoğraf kaydedildi.');
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _messageWarning = true;
+          _message =
+              'Fotoğraf açılamadı. Kamera veya galeri iznini kontrol edin.';
+        });
+      }
+    }
+  }
+
+  Future<void> _openQr() async {
+    await _refresh();
+    if (!mounted || !['Approved', 'Active'].contains(_status)) return;
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => RentalQrPage(
+            reservationId: widget.reservationId,
+            purpose: _status == 'Approved' ? 'Delivery' : 'Return')));
+    if (mounted) await _refresh();
   }
 
   Future<void> _compare(List<dynamic> photos) async {
@@ -118,12 +153,21 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
         'after': second,
       });
       if (mounted) setState(() => _comparison = result);
-    }, 'Seçilen alanlar karşılaştırıldı; sonucu insan incelemesiyle değerlendirin.');
+    }, 'Karşılaştırma hazır.');
+    if (mounted && _comparison != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _resultKey.currentContext;
+        if (mounted && target != null) {
+          Scrollable.ensureVisible(target,
+              duration: const Duration(milliseconds: 350));
+        }
+      });
+    }
   }
 
   String _inconclusiveMessage(String? reason) => switch (reason) {
         'localized_matches' =>
-          'Eşyanın yeterli bölümünde eşleşme bulunamadı. Daha net ve benzer açıdan fotoğraflar seçin.',
+          'Yalnızca küçük bir bölgede eşleşme bulundu. Eşyanın tamamını seç; benzer açıyla çekilmiş fotoğraflarla tekrar dene.',
         'lighting_changed' =>
           'Işık farkı fazla. Benzer ışıkta çekilmiş fotoğraflar kullanın.',
         'large_scene_change' =>
@@ -140,102 +184,293 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
         !_loading && (_status == 'Active' || _status == 'Completed');
     final photos = (_data?['photos'] as List?) ?? [];
     final reports = (_data?['reports'] as List?) ?? [];
+    final paired = photos.any((p) => p['purpose'] == 0) &&
+        photos.any((p) => p['purpose'] == 1);
+    final qrReady = !_busy &&
+        !_loading &&
+        photos.any((p) => p['purpose'] == (_status == 'Approved' ? 0 : 1));
     return Scaffold(
-        appBar: AppBar(
-            title: const Text('Teslim / iade kayıtları · Demo'),
-            actions: [
-              IconButton(
-                  onPressed: _busy || _loading ? null : _refresh,
-                  tooltip: 'Yenile',
-                  icon: const Icon(Icons.refresh)),
-            ]),
+        appBar: AppBar(title: const Text('Teslim ve iade'), actions: [
+          IconButton(
+              onPressed: _busy || _loading ? null : _refresh,
+              tooltip: 'Yenile',
+              icon: const Icon(Icons.refresh)),
+        ]),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Text(
-              'Aynı eşyanın aynı açıdan, benzer ışıkta ve arka planda fotoğraflarını çekin.'),
+          Row(children: [
+            const Expanded(
+                child: Text('Deneme eşyası',
+                    style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: shareInk))),
+            if (_status != null) StatusBadge(_status!),
+          ]),
+          const SizedBox(height: 6),
+          Text('Kiralama #${widget.reservationId.substring(0, 8)}',
+              style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          const SizedBox(height: 20),
+          if (_status != null) RentalProgress(_status!),
+          const SizedBox(height: 22),
           if (_status == 'Completed')
             const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                    'Kiralama tamamlandı. İade fotoğrafları, iade QR kodu okutulmadan önce eklenir.')),
+                child: InfoPanel(
+                    title: 'Kiralama tamamlandı',
+                    message:
+                        'Teslim ve iade kayıtların burada saklanır. Fotoğrafları inceleyebilir veya karşılaştırabilirsin.')),
           if (_message != null)
             Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(_message!)),
+                child: InfoPanel(message: _message!, warning: _messageWarning)),
           if (_busy || _loading) const LinearProgressIndicator(),
-          if (canUpload) ...[
-            Text(
-                _status == 'Approved'
-                    ? 'Teslim öncesi fotoğrafı'
-                    : 'İade öncesi fotoğrafı',
-                style: Theme.of(context).textTheme.titleMedium),
-            FilledButton.icon(
-                onPressed: _busy ? null : () => _photo(ImageSource.camera),
-                icon: const Icon(Icons.camera_alt),
-                label: const Text('Fotoğraf çek')),
-            OutlinedButton(
-                onPressed: _busy ? null : () => _photo(ImageSource.gallery),
-                child: const Text('Galeriden seç')),
-          ],
-          Text('Fotoğraf sayısı: ${photos.length}'),
-          ...photos.map((p) => ListTile(
-              onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => Dialog(
-                        child: InteractiveViewer(
-                            child: Image.network(
-                          '${_api.baseUrl}/api/demo/evidence/${widget.reservationId}/photos/${p['id']}',
-                          errorBuilder: (_, error, stack) => const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Text('Fotoğraf yüklenemedi.')),
-                        )),
-                      )),
-              leading: const Icon(Icons.image),
-              title: Text(
-                  p['purpose'] == 0 ? 'Teslim fotoğrafı' : 'İade fotoğrafı'),
-              subtitle: Text('${p['createdAtUtc']}'))),
-          if (canReport) ...[
-            TextField(
-                controller: _description,
-                maxLength: 2000,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                    labelText: 'Hasar / eksik parça açıklaması')),
-            FilledButton(
-                onPressed: _busy
-                    ? null
-                    : () {
-                        final text = _description.text.trim();
-                        if (text.isEmpty) {
-                          setState(() => _message = 'Açıklama yazın.');
-                          return;
-                        }
-                        _run(() async {
-                          await _api.reportDamage(widget.reservationId, text);
-                          _description.clear();
-                        }, 'Bildirim kaydedildi.');
-                      },
-                child: const Text('Hasar bildirimi kaydet')),
-          ],
-          ...reports.map((r) => ListTile(
-              leading: const Icon(Icons.report_outlined),
-              title: Text('${r['description']}'))),
-          OutlinedButton(
-              onPressed: _busy ||
-                      !photos.any((p) => p['purpose'] == 0) ||
-                      !photos.any((p) => p['purpose'] == 1)
-                  ? null
-                  : () => _compare(photos),
-              child: const Text('Teslim ve iadeyi karşılaştır')),
-          if (_comparison != null) ...[
-            Text(_comparison!['status'] == 'inconclusive'
-                ? _inconclusiveMessage(_comparison!['reason'] as String?)
-                : (_comparison!['boxes'] as List).isEmpty
-                    ? 'Seçilen alanda belirgin görsel fark işaretlenmedi. Bu sonuç hasar olmadığını kanıtlamaz.'
-                    : 'Seçilen alandaki olası görsel farklılıklar işaretlendi. Bu sonuç kesin hasar kararı değildir.'),
-            if (_comparison!['annotatedImageBase64'] != null)
-              Image.memory(
-                  base64Decode(_comparison!['annotatedImageBase64'] as String)),
-          ],
+          const SizedBox(height: 12),
+          SectionCard(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                const Text('1. Fotoğraf kayıtları',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                const Text(
+                    'Aynı yüzü, benzer açı ve ışıkla çek. Eşyayı tek renk bir zemine koyman karşılaştırmayı kolaylaştırır.',
+                    style: TextStyle(color: Colors.black54, height: 1.45)),
+                const SizedBox(height: 16),
+                _photoPreview(photos, 0, 'Teslim fotoğrafı'),
+                if (_status != 'Approved') ...[
+                  const SizedBox(height: 12),
+                  _photoPreview(photos, 1, 'İade fotoğrafı'),
+                ],
+                if (canUpload) ...[
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                      onPressed:
+                          _busy ? null : () => _photo(ImageSource.camera),
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: Text(_status == 'Approved'
+                          ? 'Teslim fotoğrafı çek'
+                          : 'İade fotoğrafı çek')),
+                  TextButton.icon(
+                      onPressed:
+                          _busy ? null : () => _photo(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Galeriden fotoğraf seç')),
+                ],
+              ])),
+          if (_status == 'Active' || _status == 'Completed')
+            SectionCard(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  const Text('2. Görsel kontrol · İsteğe bağlı',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(
+                      paired
+                          ? 'İki fotoğrafta da eşyanın tamamını seç. Çok dar bir alan yerine aynı yüzü çerçevele.'
+                          : 'Teslim ve iade fotoğrafları eklendiğinde bu adım açılır.',
+                      style:
+                          const TextStyle(color: Colors.black54, height: 1.45)),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                      onPressed: _busy || _loading || !paired
+                          ? null
+                          : () => _compare(photos),
+                      icon: const Icon(Icons.compare_outlined),
+                      label: const Text('Eşya alanlarını seç ve karşılaştır')),
+                ])),
+          if (_comparison != null)
+            SectionCard(
+                child: Column(
+                    key: _resultKey,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  Text(
+                      _comparison!['status'] == 'inconclusive'
+                          ? 'Karşılaştırma net değil'
+                          : (_comparison!['boxes'] as List).isEmpty
+                              ? 'Belirgin fark işaretlenmedi'
+                              : 'İncelenecek farklılıklar var',
+                      style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: shareInk)),
+                  const SizedBox(height: 12),
+                  InfoPanel(
+                      warning: true,
+                      message: _comparison!['status'] == 'inconclusive'
+                          ? _inconclusiveMessage(
+                              _comparison!['reason'] as String?)
+                          : 'Bu, görsel karşılaştırma desteğidir; kesin hasar kararı vermez. Fotoğrafları kendin de incele.'),
+                  const SizedBox(height: 12),
+                  if (_comparison!['annotatedImageBase64'] != null)
+                    ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.memory(base64Decode(
+                            _comparison!['annotatedImageBase64'] as String))),
+                  TextButton.icon(
+                      onPressed: _busy ? null : () => _compare(photos),
+                      icon: const Icon(Icons.crop_free),
+                      label: const Text('Alanları yeniden seç')),
+                ])),
+          if (_status == 'Approved' || _status == 'Active')
+            SectionCard(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  Text(
+                      _status == 'Approved'
+                          ? '2. Teslimi doğrula'
+                          : '3. İadeyi doğrula',
+                      style: const TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(
+                      qrReady
+                          ? 'Kodunu eşya sahibine göster. Eşya sahibi okuttuğunda işlem kaydedilir.'
+                          : 'Önce bu aşamanın fotoğrafını ekle. Sonra QR kodunu eşya sahibine göster.',
+                      style:
+                          const TextStyle(color: Colors.black54, height: 1.45)),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                      onPressed: qrReady ? _openQr : null,
+                      icon: const Icon(Icons.qr_code_2),
+                      label: Text(_status == 'Approved'
+                          ? 'Teslim QR kodumu göster'
+                          : 'İade QR kodumu göster')),
+                ])),
+          SectionCard(
+              child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: 12),
+                  leading: const Icon(Icons.edit_note, color: sharePrimary),
+                  title: const Text('Notlar ve hasar bildirimi'),
+                  subtitle: Text('${reports.length} kayıt · İsteğe bağlı'),
+                  children: [
+                if (canReport) ...[
+                  TextField(
+                      controller: _description,
+                      maxLength: 2000,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                          labelText: 'Gözlemini yaz',
+                          hintText:
+                              'Örn. Çizik yok veya sol kenarda çizik var')),
+                  FilledButton(
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              final text = _description.text.trim();
+                              if (text.isEmpty) {
+                                setState(() {
+                                  _message = 'Kaydetmeden önce açıklama yaz.';
+                                  _messageWarning = true;
+                                });
+                                return;
+                              }
+                              _run(() async {
+                                await _api.reportDamage(
+                                    widget.reservationId, text);
+                                _description.clear();
+                              }, 'Bildirim kaydedildi.');
+                            },
+                      child: const Text('Notu kaydet')),
+                ],
+                ...reports.map((r) => ListTile(
+                    leading: const Icon(Icons.report_outlined),
+                    title: Text('${r['description']}'),
+                    subtitle: Text(
+                        friendlyDate('${r['createdAtUtc']}', time: true)))),
+                if (reports.isEmpty && !canReport)
+                  const Text(
+                      'Henüz kayıt yok. Not ekleme, kiralama başladığında açılır.'),
+              ])),
+          if (photos.isNotEmpty)
+            ExpansionTile(
+                title: Text('Tüm fotoğraflar (${photos.length})'),
+                children: photos
+                    .map((p) => ListTile(
+                          leading: const Icon(Icons.photo_outlined),
+                          onTap: () => _showPhoto(p),
+                          title: Text(p['purpose'] == 0
+                              ? 'Teslim fotoğrafı'
+                              : 'İade fotoğrafı'),
+                          subtitle: Text(
+                              friendlyDate('${p['createdAtUtc']}', time: true)),
+                        ))
+                    .toList()),
         ]));
+  }
+
+  String _photoUrl(dynamic photo) =>
+      '${_api.baseUrl}/api/demo/evidence/${widget.reservationId}/photos/${photo['id']}';
+
+  void _showPhoto(dynamic photo) => showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+                child: InteractiveViewer(
+                    child: Image.network(_photoUrl(photo),
+                        errorBuilder: (_, error, stack) => const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text('Fotoğraf yüklenemedi.'))))),
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Kapat')),
+          ])));
+
+  Widget _photoPreview(List<dynamic> photos, int purpose, String title) {
+    final matching = photos.where((p) => p['purpose'] == purpose).toList()
+      ..sort((a, b) => DateTime.parse(b['createdAtUtc'])
+          .compareTo(DateTime.parse(a['createdAtUtc'])));
+    final photo = matching.isEmpty ? null : matching.first;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+            child: Text(title,
+                style: const TextStyle(fontWeight: FontWeight.w700))),
+        if (photo != null)
+          const Icon(Icons.check_circle, color: sharePrimary, size: 18),
+      ]),
+      const SizedBox(height: 8),
+      ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: photo == null
+              ? Container(
+                  height: 90,
+                  color: const Color(0xFFF1EFF9),
+                  alignment: Alignment.center,
+                  child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_photo_alternate_outlined,
+                            color: Colors.black38),
+                        SizedBox(height: 6),
+                        Text('Henüz eklenmedi',
+                            style:
+                                TextStyle(color: Colors.black54, fontSize: 13))
+                      ]))
+              : Semantics(
+                  button: true,
+                  label: '$title, büyütmek için dokun',
+                  child: InkWell(
+                      onTap: () => _showPhoto(photo),
+                      child: Image.network(_photoUrl(photo),
+                          height: 160,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, error, stack) => const SizedBox(
+                              height: 90,
+                              child: Center(
+                                  child: Text('Fotoğraf yüklenemedi'))))))),
+      if (photo != null)
+        Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                '${friendlyDate(photo['createdAtUtc'], time: true)} · Büyütmek için dokun',
+                style: const TextStyle(fontSize: 12, color: Colors.black54))),
+    ]);
   }
 }

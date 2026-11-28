@@ -135,3 +135,31 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   An existing mouse photo pair with a trial crop returned `localized_matches`
   rather than unreliable boxes. Phone verification of the new selector is pending.
 - Alignment reference: [OpenCV feature matching and homography](https://docs.opencv.org/4.x/d7/dff/tutorial_feature_homography.html).
+
+## Mobile usability update (2026-11-28)
+
+- Shared navy/lavender theme with a gradient home card, consistent cards, distinct
+  success/waiting/error status colors, and human-readable
+  Turkish dates replace raw status names and ISO timestamps. Official Flutter
+  localizations also translate the date picker and system dialogs into Turkish.
+- Home separates renter actions (Kiralamalarım ve fotoğraflarım) and the owner
+  demo inbox (Gelen talepler ve QR okutma). The current listing remains an explicit
+  demo item; real listing metadata still requires integration with the listing module.
+- Rental cards open the photo/workflow page directly, with an optional active-only
+  filter. Reservation details and cancellation remain separate actions.
+- The workflow page shows latest delivery/return thumbnails, lifecycle progress,
+  comparison results and a separate QR step. Notes/history live in expandable
+  sections. Delivery comparison is hidden until return is relevant; renter QR
+  display requires a photo for that stage in the UI. Existing backend rules are
+  unchanged: this UI requirement is not a server-side evidence policy.
+- QR pages explicitly distinguish renter code display from owner camera scanning.
+  Owner scanning refreshes the reservation first and shows a result message.
+  Completed rentals have no QR action. This remains a development role simulation,
+  not implemented JWT owner authorization.
+- Region selection now shades the excluded area, offers reset and uses plain
+  language instead of pixel-size instructions. Comparison results scroll into view.
+  Canceling photo selection no longer displays an incorrect upload success message.
+- Seven Flutter tests passed, including narrow-screen/large-text completed-rental
+  notes and disabled delivery QR before a photo exists. Dart analysis is clean.
+  The UI APK was built and installed on the physical Android phone. New comparison
+  accuracy was not claimed from the user's screenshot, which showed a QR page.
