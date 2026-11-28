@@ -30,6 +30,31 @@ class ComparisonTests(unittest.TestCase):
         self.assertTrue(result["boxes"])
         self.assertTrue(result["requiresHumanReview"])
 
+    def test_thin_boundary_change_is_not_reported_as_whole_object_damage(self):
+        rng = np.random.default_rng(42)
+        before = rng.integers(0, 256, (400, 400, 3), dtype=np.uint8)
+        after = before.copy()
+        cv2.rectangle(after, (10, 10), (390, 390), (255, 255, 255), 8)
+        result = compare_images(before, after)
+        self.assertEqual(result['status'], 'inconclusive')
+        self.assertEqual(result['reason'], 'distributed_differences')
+        self.assertNotIn('boxes', result)
+        self.assertNotIn('annotatedImageBase64', result)
+        self.assertTrue(result['requiresHumanReview'])
+
+    def test_distributed_changes_require_review_not_a_clean_bill(self):
+        rng = np.random.default_rng(42)
+        before = rng.integers(0, 256, (600, 600, 3), dtype=np.uint8)
+        after = before.copy()
+        for x in (60, 260, 460):
+            for y in (60, 260, 460):
+                cv2.rectangle(after, (x, y), (x + 80, y + 80), (255, 255, 255), -1)
+        result = compare_images(before, after)
+        self.assertEqual(result['status'], 'inconclusive')
+        self.assertEqual(result['reason'], 'distributed_differences')
+        self.assertNotIn('boxes', result)
+        self.assertTrue(result['requiresHumanReview'])
+
     def scene_pair(self):
         rng = np.random.default_rng(7)
         before = rng.integers(0, 256, (600, 600, 3), dtype=np.uint8)

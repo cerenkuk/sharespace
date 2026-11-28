@@ -163,3 +163,23 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   notes and disabled delivery QR before a photo exists. Dart analysis is clean.
   The UI APK was built and installed on the physical Android phone. New comparison
   accuracy was not claimed from the user's screenshot, which showed a QR page.
+
+## Widespread-difference quality guard (2026-11-28)
+
+- A subsequent real comparison screenshot showed boxes around the mouse outline,
+  wheel and reflective surface despite full-object selection. Region selection
+  alone cannot make a single homography valid for a curved reflective object.
+- Before annotation, a bounding rectangle covering over 60% of the crop, or
+  changes occupying over 10% of valid pixels in at least six cells of a 3x3 grid,
+  now yields `inconclusive` / `distributed_differences`. No red-box image is
+  returned. This is a conservative heuristic, not a calibrated damage classifier.
+- Large or multiple genuine defects can also trigger this guard. The UI explicitly
+  asks for manual inspection and never treats an inconclusive result as no damage.
+- Fifteen Python tests pass, including thin outline changes and widespread changes
+  becoming inconclusive while localized changes remain marked.
+- Local evaluation of the existing mouse pair used 16 full-object crop variants:
+  11 prior boxed outputs became inconclusive; four were already inconclusive for
+  localized matches and one for large scene change. These crops approximate full
+  object selection; the exact phone selection was not logged. This is a regression
+  observation on one pair, not an accuracy estimate or a labeled evaluation set.
+- Real user photos were kept outside the repository and were not committed.

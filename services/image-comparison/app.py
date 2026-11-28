@@ -110,12 +110,31 @@ def compare_images(before, after, before_region=None, after_region=None):
         return {"status": "inconclusive", "reason": "large_scene_change", "requiresHumanReview": True}
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     boxes = []
-    annotated = aligned.copy()
     for contour in contours:
         if cv2.contourArea(contour) < max(100, h * w * 0.001):
             continue
         x, y, bw, bh = cv2.boundingRect(contour)
         boxes.append({"x": x, "y": y, "width": bw, "height": bh})
+    # Thin contour/edge differences can enclose most of the object despite a
+    # small changed-pixel fraction. Do not present that as a localized finding.
+    # Likewise, widespread differences may be lighting, parallax, or extensive
+    # damage: none can be ruled out by this single-homography prototype.
+    broad_box = any(box["width"] * box["height"] > h * w * 0.6 for box in boxes)
+    active_cells = 0
+    for rows in np.array_split(np.arange(h), 3):
+        for columns in np.array_split(np.arange(w), 3):
+            cell_valid = valid[np.ix_(rows, columns)]
+            cell_mask = mask[np.ix_(rows, columns)] > 0
+            count = np.count_nonzero(cell_valid)
+            if count and np.count_nonzero(cell_mask & cell_valid) / count > 0.1:
+                active_cells += 1
+    if broad_box or (boxes and active_cells >= 6):
+        return {"status": "inconclusive", "reason": "distributed_differences",
+                "requiresHumanReview": True,
+                "notice": "Widespread differences cannot be separated reliably from lighting, viewpoint or extensive damage. Inspect both photos manually."}
+    annotated = aligned.copy()
+    for box in boxes:
+        x, y, bw, bh = (box[key] for key in ("x", "y", "width", "height"))
         cv2.rectangle(annotated, (x, y), (x + bw, y + bh), (0, 0, 255), 2)
     ok, encoded = cv2.imencode(".jpg", annotated)
     return {"status": "review_required", "similarity": float(similarity[valid].mean()),

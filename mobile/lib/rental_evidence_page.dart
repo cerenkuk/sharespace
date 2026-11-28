@@ -166,6 +166,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   }
 
   String _inconclusiveMessage(String? reason) => switch (reason) {
+        'distributed_differences' =>
+          'Farklar eşyanın kenarlarına veya geneline yayılıyor. Sistem ışık ve açı etkisini hasardan güvenilir biçimde ayıramıyor. İki fotoğrafı kendin incele; bu sonuç hasar olmadığı anlamına gelmez.',
         'localized_matches' =>
           'Yalnızca küçük bir bölgede eşleşme bulundu. Eşyanın tamamını seç; benzer açıyla çekilmiş fotoğraflarla tekrar dene.',
         'lighting_changed' =>
