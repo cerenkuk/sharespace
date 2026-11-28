@@ -27,9 +27,10 @@ Do not expose this development API to the public Internet.
   The migration deliberately fails rather than deleting conflicting data.
 
 Images live outside the web root under API `uploads/`, with generated names.
-The demo accepts JPEG/PNG signatures up to 10 MB. Comparison additionally decodes
-and validates dimensions. Production needs authenticated file access, retention,
-storage backups and image validation at ingestion.
+The demo accepts JPEG/PNG files up to 10 MB. Before storage, the Python validation
+endpoint decodes the image and checks dimensions (minimum side 64 pixels,
+maximum 30 million pixels). Uploads require the image service to be available.
+Production integration needs authenticated file access, retention and storage backups.
 
 ## Integration work requiring the other branches
 
@@ -78,4 +79,12 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   user's Android Studio/PowerShell environment during the deferred manual pass.
 - iOS: platform files and camera/photo usage descriptions included; build not
   executed on Windows and requires macOS/Xcode.
-- New PostgreSQL migrations are generated, not yet applied to the user's live DB.
+- All four PostgreSQL migrations and the overlap exclusion constraint were verified
+  in the local container on 2026-11-28.
+- A live API/PostgreSQL/FastAPI check completed reservation creation, approval,
+  delivery photo, single-use delivery QR, return photo, damage report, image
+  comparison and return QR. Persisted status was Completed with delivery/return
+  records and a closed rental transaction. Invalid JPEG data was rejected.
+- Two concurrent requests for the same item and dates returned 201 and 409.
+- These service checks used generated test images. Camera and actual scene
+  quality remain part of the manual test pack.

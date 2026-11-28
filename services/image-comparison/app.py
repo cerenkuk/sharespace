@@ -92,3 +92,10 @@ async def compare(before: UploadFile, after: UploadFile):
     # Keep CPU work outside the asynchronous request loop.
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(compare_images, first, second)
+
+
+@app.post("/validate")
+async def validate(image: UploadFile):
+    decoded = await decode(image)
+    height, width = decoded.shape[:2]
+    return {"valid": True, "width": width, "height": height}
