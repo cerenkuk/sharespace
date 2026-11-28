@@ -76,7 +76,8 @@ identity handling is a single-demo-party prototype, not two-party authorization.
 - Dart analysis: no issues.
 - Android debug APK built successfully on 2026-11-28 using the Windows Flutter
   and Android SDK toolchain. Output: `mobile/build/app/outputs/flutter-apk/app-debug.apk`.
-  Manual camera and QR tests are still pending.
+  Physical Android camera capture, photo upload, delivery QR and return QR were
+  manually exercised on OPPO Reno5 Lite (Android 13) on 2026-11-28.
 - iOS: platform files and camera/photo usage descriptions included; build not
   executed on Windows and requires macOS/Xcode.
 - All four PostgreSQL migrations and the overlap exclusion constraint were verified
@@ -86,5 +87,17 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   comparison and return QR. Persisted status was Completed with delivery/return
   records and a closed rental transaction. Invalid JPEG data was rejected.
 - Two concurrent requests for the same item and dates returned 201 and 409.
-- These service checks used generated test images. Camera and actual scene
-  quality remain part of the manual test pack.
+- Physical-phone checks also confirmed Completed status, retained delivery/return
+  photos, and persisted damage-report descriptions after completion.
+- A live mismatched-reservation QR request was rejected with HTTP 404 without
+  modifying rental state. Automated tests cover replay, expiry, wrong user,
+  purpose and token. Backend 13, Flutter 3 and Python 5 tests passed again.
+- QR verification now reconciles rental status after a failed response, avoiding
+  a misleading failure when the server has already completed the transition.
+  Invalid QR payloads still fail before submission. The earlier phone error's
+  exact cause was not established; Completed status was verified separately.
+- USB testing requires `adb reverse tcp:5125 tcp:5125` after a disconnected or
+  restarted debugging session. QR connection failures now identify connectivity.
+- Actual scene comparison displayed background/hand differences on an undamaged
+  mouse. Object isolation and accuracy evaluation remain outstanding; outputs
+  require human review and must not be treated as confirmed damage.

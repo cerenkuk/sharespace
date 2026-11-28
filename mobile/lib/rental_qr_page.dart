@@ -63,10 +63,11 @@ class _RentalQrPageState extends State<RentalQrPage> {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) setState(() {});
       });
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() =>
-            _error = 'Kod oluşturulamadı. Rezervasyon durumunu kontrol edin.');
+        setState(() => _error = error is ReservationApiException
+            ? error.message
+            : 'Sunucuya ulaşılamadı. USB bağlantısını kontrol edip tekrar deneyin.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -77,19 +78,42 @@ class _RentalQrPageState extends State<RentalQrPage> {
     final raw = await Navigator.of(context)
         .push<String>(MaterialPageRoute(builder: (_) => const QrScanPage()));
     if (raw == null || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var submitted = false;
     try {
       final value = jsonDecode(raw) as Map<String, dynamic>;
       if (value['purpose'] != (widget.purpose == 'Delivery' ? 0 : 1) ||
           value['reservationId'] != widget.reservationId) {
         throw const FormatException();
       }
+      submitted = true;
       await _api.verifyToken(value);
       if (mounted) Navigator.pop(context, true);
-    } catch (_) {
+    } catch (error) {
+      // A response can be lost after the server commits the operation.
+      // Reconcile the current rental state before reporting a failure.
+      if (submitted) {
+        try {
+          final reservation = await _api.getReservation(widget.reservationId);
+          final expected =
+              widget.purpose == 'Delivery' ? 'Active' : 'Completed';
+          if (reservation['status'] == expected) {
+            if (mounted) Navigator.pop(context, true);
+            return;
+          }
+        } catch (_) {
+          /* Keep the original error if the status is unavailable. */
+        }
+      }
       if (mounted) {
-        setState(() => _error =
-            'Doğrulama yapılamadı. Kod yanlış, kullanılmış veya süresi dolmuş olabilir.');
+        setState(() => _error = error is FormatException
+            ? 'Bu kod seçilen rezervasyona veya işlem türüne ait değil.'
+            : error is ReservationApiException
+                ? error.message
+                : 'Sunucu yanıtı alınamadı. Bağlantıyı kontrol edip listeyi yenileyin.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
