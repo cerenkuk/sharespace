@@ -4,7 +4,7 @@
 
 ## Türkçe
 
-Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **15 Flutter**, **32 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **15 Flutter**, **37 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
 
 ### Uygulanan geliştirme akışı
 
@@ -149,9 +149,13 @@ Rapor; tamamlanan karşılaştırma, belirsiz sonuç, giriş hatası, değişmem
 
 Yerel küme 24 yapay kontrol ve iki gerçek fotoğraf çiftinin dört kırpma/tüm-alan senaryosunu içerir. Yapay kontrollerde 12 değişikliksiz örnek kutusuz, 12 çizgili örnek kutulu sonuçlandı. Gerçek çekim senaryolarının üçü belirsiz; eski değişikliksiz çiftin tüm-alan sonucu 14 yanlış aday kutu verdi. Yeni çift etiketsizdir. Bunlar genel doğruluk ölçümü değildir. 32 Python testi geçti; hizalama algoritması değişmedi. Üretim komutları ve sınırlamalar [servis belgesinde](../services/image-comparison/README.md). Kişisel görseller Git'e eklenmedi.
 
+### 1 Aralık 2026: çift taraflı destek ve SIFT
+
+Hizalamada iki fotoğrafın da nokta yayılımı doğrulanır; en az 12 RANSAC iç noktası gerekir. ORB yetersizse karşılıklı eşleşmeli SIFT denenir. 0,35 ölçek/40° kontrollü dönüş ve yapay çizgi koruması dahil 37 Python testi geçti. 24 yerel yapay kontrolün sonucu aynı kaldı. Eski tüm-alan çiftindeki 14 yanlış kutu artık belirsiz sonuçtur; gerçek çiftlerin dört senaryosu da hâlâ belirsizdir. Bu değişiklik mouse karşılaştırmasının çözüldüğü anlamına gelmez. Fotoğraflar ve raporlar depo dışındadır. API sözleşmesi ve mobil uygulama değişmedi.
+
 ## English
 
-This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **15 Flutter**, **32 Python** tests. Tests were not rerun for this documentation edit.
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **15 Flutter**, **37 Python** tests. Tests were not rerun for this documentation edit.
 
 ### Implemented development workflow
 
@@ -448,3 +452,7 @@ comparison algorithm was not changed by those experiments.
 ### December 1, 2026: fixed photo regression dataset
 
 The local dataset contains 24 synthetic controls plus four crop/full-frame scenarios from two real photo pairs. All 12 unchanged controls were box-free; all 12 artificial-line controls produced candidates. Three real-capture scenarios were inconclusive; the old unchanged pair's full-frame result produced 14 false candidate boxes. The new pair is unlabeled. These are not general accuracy estimates. 32 Python tests passed; the alignment algorithm is unchanged. Commands and limitations are in the [service guide](../services/image-comparison/README.md). Private photos were not added to Git.
+
+### December 1, 2026: bidirectional support and SIFT
+
+Both input match distributions are validated and at least 12 RANSAC inliers are required. Reciprocal-match SIFT is attempted when ORB is insufficient. All 37 Python tests passed, including controlled 0.35 scale/40° rotation and artificial-mark preservation. The 24 local synthetic controls retained their results. The old full-frame pair's 14 false boxes now become inconclusive; all four real-pair scenarios remain inconclusive. This does not solve the mouse comparison. Private photos/reports remain outside Git. No API contract or mobile change.

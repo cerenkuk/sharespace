@@ -3,6 +3,28 @@ import cv2
 import numpy as np
 
 
+def distributed_support(points, shape):
+    """A transform needs spatial evidence in each input, not only its target."""
+    points = np.asarray(points, dtype=np.float32).reshape(-1, 2)
+    return len(points) >= 4 and cv2.contourArea(cv2.convexHull(points)) / (shape[0] * shape[1]) >= .05
+
+
+def fit_features(src, dst, before_shape, after_shape):
+    if len(src) < 12:
+        return None, 'insufficient_matches'
+    src, dst = np.float32(src).reshape(-1, 1, 2), np.float32(dst).reshape(-1, 1, 2)
+    matrix, inliers = cv2.findHomography(src, dst, cv2.RANSAC, 4)
+    if matrix is None or not np.isfinite(matrix).all() or inliers is None or float(inliers.mean()) < .4:
+        return None, 'alignment_failed'
+    accepted = inliers.ravel().astype(bool)
+    if accepted.sum() < 12:
+        return None, 'insufficient_matches'
+    if not (distributed_support(dst[accepted], before_shape) and
+            distributed_support(src[accepted], after_shape)):
+        return None, 'localized_matches'
+    return matrix, None
+
+
 def feature_alignment(before, after):
     orb = cv2.ORB_create(3000)
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -12,17 +34,31 @@ def feature_alignment(before, after):
         return None, 'insufficient_features'
     pairs = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(des2, des1, k=2)
     matches = [p[0] for p in pairs if len(p) == 2 and p[0].distance < .75 * p[1].distance]
-    if len(matches) < 12:
-        return None, 'insufficient_matches'
-    src = np.float32([kp2[m.queryIdx].pt for m in matches]).reshape(-1, 1, 2)
-    dst = np.float32([kp1[m.trainIdx].pt for m in matches]).reshape(-1, 1, 2)
-    matrix, inliers = cv2.findHomography(src, dst, cv2.RANSAC, 4)
-    if matrix is None or not np.isfinite(matrix).all() or inliers is None or float(inliers.mean()) < .4:
-        return None, 'alignment_failed'
-    points = dst[inliers.ravel().astype(bool)].reshape(-1, 2)
-    if cv2.contourArea(cv2.convexHull(points)) / before.size < .05:
-        return None, 'localized_matches'
-    return matrix, None
+    return fit_features([kp2[m.queryIdx].pt for m in matches],
+                        [kp1[m.trainIdx].pt for m in matches], before.shape, after.shape)
+
+
+def scale_alignment(before, after):
+    """Scale-space fallback with reciprocal ratio matches and global geometry.
+
+    Uses one homography; it never warps local surface differences away.
+    Low-texture/logo-only pairs must still be rejected.
+    """
+    detector = cv2.SIFT_create(nfeatures=3000)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    kp1, des1 = detector.detectAndCompute(clahe.apply(before), None)
+    kp2, des2 = detector.detectAndCompute(clahe.apply(after), None)
+    if des1 is None or des2 is None:
+        return None, 'insufficient_features'
+    matcher = cv2.BFMatcher(cv2.NORM_L2)
+    def ratio_pairs(first, second):
+        return {p[0].queryIdx: p[0].trainIdx
+                for p in matcher.knnMatch(first, second, k=2)
+                if len(p) == 2 and p[0].distance < .75 * p[1].distance}
+    forward, reverse = ratio_pairs(des2, des1), ratio_pairs(des1, des2)
+    pairs = [(i, j) for i, j in forward.items() if reverse.get(j) == i]
+    return fit_features([kp2[i].pt for i, _ in pairs],
+                        [kp1[j].pt for _, j in pairs], before.shape, after.shape)
 
 
 def area_alignment(before, after):
@@ -60,6 +96,11 @@ def estimate_alignment(before, after, allow_area=False):
     matrix, reason = feature_alignment(before, after)
     if matrix is not None:
         return matrix, 'orb_homography', None
+    matrix, scale_reason = scale_alignment(before, after)
+    if matrix is not None:
+        return matrix, 'sift_homography', None
+    if scale_reason == 'localized_matches':
+        reason = scale_reason
     if allow_area:
         matrix = area_alignment(before, after)
         if matrix is not None:
