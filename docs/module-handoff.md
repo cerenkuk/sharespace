@@ -1,6 +1,148 @@
-# Reservation module handoff
+# Modül devir belgesi / Module handoff
 
-## Implemented development workflow
+[Türkçe](#türkçe) | [English](#english)
+
+## Türkçe
+
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **9 Flutter**, **28 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
+
+### Uygulanan geliştirme akışı
+
+Flutter uygulaması rezervasyon oluşturur, listeler, iptal eder ve demo eşya sahibi taleplerini gösterir. Onaylı rezervasyonlarda beş dakika geçerli, tek kullanımlık teslim QR’ı oluşturulabilir ve teslim fotoğrafı yüklenebilir. QR doğrulandığında durum `Active` olur. Aktif kiralamalarda iade fotoğrafı, hasar bildirimi ve görsel karşılaştırma kullanılabilir; iade QR’ı doğrulanınca durum `Completed` olur. Yaşam döngüsü kayıtları, fotoğraf metaverileri ve bildirimler EF Core/PostgreSQL üzerinden saklanır.
+
+`/api/demo/*` uçlarının tamamı `Development` dışında 404 döndürür. Sabit demo eşya/kiracı kimlikleri kullanılır; gerçek kimlik doğrulaması veya ilan sahibi yetkilendirmesi sağlanmaz. Bu geliştirme API’si açık internete sunulmamalıdır.
+
+### Yerel servisler ve fotoğraf saklama
+
+- API: `http://localhost:5125`.
+- Android emülatörünün bilgisayara erişim adresi: `http://10.0.2.2:5125`.
+- PostgreSQL bilgisayar portu: `55432`; konteyner portu: `5432`.
+- Görüntü karşılaştırma servisi: `http://localhost:8001`.
+- `docker compose up -d --build`, karşılaştırma servisini ve PostgreSQL’i başlatır.
+- `SHARESPACE_DB_PASSWORD` kabuk ortamından verilmelidir; parolalar Git’e eklenmemelidir.
+- API, `ConnectionStrings__ShareSpace` ortam değişkeniyle başlatılır.
+- API açılışta EF migration’larını uygular. Mevcut veriler eklemeli migration’larla korunur.
+- Tarih çakışma kısıtı, PostgreSQL `btree_gist` eklentisini oluşturma yetkisi gerektirir. Eski veriler çakışıyorsa kısıt uygulanmadan önce bunlar çözülmelidir. Migration çakışan kayıtları silmek yerine hata verir.
+
+Görseller web kökünün dışında, API’nin `uploads/` klasöründe üretilmiş dosya adlarıyla saklanır. Demo JPEG/PNG ve en fazla 10 MB dosya kabul eder. Saklamadan önce Python doğrulama ucu görseli çözer ve boyutları kontrol eder: en kısa kenar en az 64 piksel, toplam en fazla 30 milyon piksel. Fotoğraf yüklemek için görüntü servisi çalışıyor olmalıdır. Üretim entegrasyonunda yetkili dosya erişimi, saklama süresi politikası ve yedekleme gerekir.
+
+### Diğer branch’leri gerektiren entegrasyon
+
+Demo kimliklerini doğrulanmış JWT bilgilerinden gelen aktörle değiştir. İlan sahibini istemcinin gönderdiği bir kimlikten değil, ilan modülünden bul. Okuma ve durum değiştirme işlemlerini ilgili kiracı/ilan sahibiyle sınırla. Kullanıcı/eşya kimlik türlerini, ilan sahibi izinlerini, ortak veritabanı bağlamını ve migration sorumluluğunu ekipçe kararlaştır. Mevcut rezervasyon uçları üretim kullanımı öncesinde bu yetkilendirmeye bağlanmalıdır.
+
+FCM/SignalR dördüncü kişinin entegrasyon alanıdır. Rezervasyon kararları ve teslim/iade olayları, üzerinde anlaşılan bildirim sözleşmeleriyle yayımlanmalıdır.
+
+### Görüntü karşılaştırmasının sınırları
+
+ORB/RANSAC, ayırt edici ayrıntısı olan görselleri hizalar; SSIM ortak alandaki görsel farkları ölçer. Düşük doku, çekim açısı, ışık, hareket eden arka plan veya eşyanın örtülmesi belirsiz/yanlış pozitif sonuç üretebilir. Kırmızı kutular insan incelemesine destek içindir; servis sorumluluk kararı vermez veya depozito kesmez. Doğruluk iddiasından önce kontrollü çekim ve etiketli değerlendirme kümesi gerekir. Sonraki tarihli bölümler ışık düzeltmesi ve alternatif hizalama geliştirmelerini açıklar.
+
+### Manuel test paketi — kısmen tamamlandı
+
+1. Mobilde oluşturma, ret/onay, iptal ve yeniden rezervasyon akışları.
+2. Durum `Approved` iken teslim fotoğrafı çekme. Kiracı tarafında QR’ı bir ekranda gösterme; `Gelen talepler` ekranında aynı kaydın kodunu diğer cihazla bir kez okutma.
+3. `Active`, `DeliveryRecord` ve `RentalTransaction` kayıtlarını doğrulama; kullanılmış QR’ı reddetme.
+4. İade fotoğrafı, hasar bildirimi ve eşleştirilmiş fotoğrafları karşılaştırma.
+5. İade QR’ı için iki ekranlı akışı tekrarlama; `Completed` ve `ReturnRecord` kaydını doğrulama.
+6. Süresi dolmuş/geçersiz QR, reddedilmiş kamera izni, çevrimdışı API, kapalı görüntü servisi, geçersiz ve büyük fotoğraf yükleme kontrolleri.
+7. Gerçek Android telefonda tekrar; iOS derlemesi için macOS/Xcode.
+
+QR kamera testi, kodu gösteren ikinci bir ekran gerektirir. Geliştirme kimliği tek bir demo tarafını taklit eder; gerçek iki taraflı yetkilendirme değildir. Güncel kiracı ekranı `Kiralamalarım ve fotoğraflarım` adıyla açılır.
+
+### İlk doğrulama kaydı — 28 Kasım 2026
+
+- O aşamada backend’de 13, Flutter’da 3, görüntü servisinde 5 test geçmiştir. Backend testleri kalıcı teslim/iade ve QR tekrar kullanımını; Flutter testleri formu ve HTTP istek/çakışma davranışını; görüntü testleri aynı/değişmiş/dokusuz/geçersiz/geçerli görselleri kapsıyordu.
+- Dart analizinde sorun bulunmadı.
+- Windows Flutter/Android SDK araçlarıyla Android debug APK derlendi: `mobile/build/app/outputs/flutter-apk/app-debug.apk`.
+- OPPO Reno5 Lite / Android 13 üzerinde kamera, fotoğraf yükleme, teslim QR’ı ve iade QR’ı manuel denendi.
+- iOS platform dosyaları ve kamera/fotoğraf kullanım açıklamaları eklendi. Windows’ta iOS derlemesi yapılmadı; macOS/Xcode gerekir.
+- Dört PostgreSQL migration’ı ve çakışma kısıtı yerel konteynerde doğrulandı.
+- Canlı API/PostgreSQL/FastAPI kontrolünde oluşturma, onay, teslim fotoğrafı, tek kullanımlık teslim QR’ı, iade fotoğrafı, hasar bildirimi, karşılaştırma ve iade QR’ı tamamlandı. `Completed`, teslim/iade kayıtları ve kapanmış kiralama işlemi saklandı. Geçersiz JPEG verisi reddedildi.
+- Aynı eşya/tarihlere eşzamanlı iki istek 201 ve 409 döndürdü.
+- Telefonda tamamlanma sonrasında teslim/iade fotoğraflarının ve hasar açıklamalarının korunduğu doğrulandı.
+- Başka rezervasyona ait canlı QR isteği kayıt değiştirmeden 404 ile reddedildi. Otomatik testlerde tekrar kullanım, süre aşımı, yanlış kullanıcı, amaç ve token kontrol edildi; o aşamadaki 13/3/5 test yeniden geçti.
+- Doğrulama yanıtı alınamazsa güncel durum kontrol edilerek sunucuda bitmiş işlemin yanlışlıkla başarısız gösterilmesi azaltıldı. Geçersiz QR içeriği gönderilmeden reddedilir. Önceki telefon hata mesajının kesin nedeni belirlenemedi; `Completed` durumu ayrıca doğrulandı.
+- USB/hata ayıklama oturumu yeniden bağlandığında `adb reverse tcp:5125 tcp:5125` gerekir. QR bağlantı hataları bağlantı sorunu olarak açıklanır.
+- Hasarsız mouse fotoğraflarında el/arka plan farklılıkları işaretlendi. Seçili alan geliştirmesi bu etkiyi azaltmayı hedefler; gerçek, etiketli sahnelerde doğruluk ölçümü hâlâ gereklidir.
+
+### Seçili alanla karşılaştırma — 28 Kasım 2026
+
+- Flutter, her fotoğrafta eşyanın çevresine dikdörtgen çizdirir. Normalize koordinatlar ekran boşluklarını değil, görüntüyü esas alır. Ters yönde ve sınır dışına sürükleme desteklenir. İki görselde aynı yüzün tamamı seçilmelidir; el ve arka plan mümkün olduğunca dışarıda kalmalıdır.
+- `POST /api/demo/evidence/{reservationId}/compare`, isteğe bağlı JSON gövdesinde `beforePhotoId`, `afterPhotoId`, `before`, `after` alanlarını kabul eder. Bölgeler [0,1] aralığındaki `x`, `y`, `width`, `height` değerlerini kullanır. Gövdesiz istek eski tüm-görsel karşılaştırmasını korur; Flutter iki kimliği ve bölgeleri gönderir.
+- API sınırları ve en güncel fotoğraf kimliklerini denetler; eski seçim 409 döndürür. Bölgeler Python’a `before_region` / `after_region` multipart JSON alanlarıyla aktarılır. Python, görseli en uzun kenar 1200 olacak şekilde küçülttükten sonra en az 64 piksellik kenar ister. Asıl fotoğraflar değişmez; bu özellik için veritabanı migration’ı gerekmez.
+- ORB/RANSAC seçilen alanlarda çalışır. Eşleşme dağılımı, izdüşüm geometrisi ve ortak alan denetlenir. İlk sürümde küçük genel pozlama farkları düzeltiliyor, büyük ışık/sahne değişimleri `inconclusive` oluyordu. Büyük gerçek hasar da belirsizliğe yol açabilir; hasarsız sayılmaz.
+- `boxes`, `imageWidth`, `imageHeight` kırpılmış teslim görüntüsünün koordinat sistemindedir. `annotatedImageBase64`, hizalanmış kırpılmış iade görüntüsüdür. `comparisonScope=selected_regions` başarılı seçili-alan sonucunu belirtir.
+- Bu, kullanıcı destekli alan seçimidir; otomatik eşya segmentasyonu değildir. Dikdörtgen içinde kalan el/arka plan yanlış pozitif üretebilir. Benzerlik değeri kalibre edilmiş hasar olasılığı değildir.
+- Bu aşamada 18 backend, 5 Flutter ve 13 Python testi geçti; Dart analizi temizdi. Arka plan değişimi, eşya değişikliğinin korunması, bağımsız kırpmalar, pozlama, büyük farklar, geçersiz/küçük bölgeler, koordinatlar ve eski fotoğraf kimlikleri denendi.
+- Canlı API/PostgreSQL/Python zincirinde seçili karşılaştırma ve 400/409 yolları doğrulandı. Gerçek multipart isteği sentetik arka plan farkını dışarıda bıraktı. Mouse çiftindeki bir deneme kırpması güvenilmez kutular yerine `localized_matches` verdi. Bu aşamada yeni seçicinin telefon doğrulaması henüz bekliyordu.
+- Kaynak: [OpenCV özellik eşleştirme ve homografi](https://docs.opencv.org/4.x/d7/dff/tutorial_feature_homography.html).
+
+### Mobil kullanılabilirlik — 28 Kasım 2026
+
+- Lacivert/lavanta tema, geçişli ana kart, ortak kartlar, başarı/bekleme/hata renkleri, Türkçe durumlar ve okunabilir tarihler eklendi. Resmî Flutter yerelleştirmesi takvim ve sistem iletişim kutularını da Türkçeleştirir.
+- Ana ekran kiracı işlemlerini (`Kiralamalarım ve fotoğraflarım`) ve eşya sahibi demosunu (`Gelen talepler ve QR okutma`) ayırır. Eşya hâlâ demo kaydıdır; gerçek ilan bilgisi ekip entegrasyonunu gerektirir.
+- Kiralama kartları doğrudan fotoğraf/işlem sayfasını açar. Devam edenleri filtreleme, ayrı rezervasyon detayı ve iptal eylemi vardır.
+- İşlem sayfasında son teslim/iade önizlemeleri, süreç adımları, karşılaştırma ve ayrı QR kartı bulunur. Not/geçmiş bölümleri açılıp kapanır. İade aşaması gelmeden karşılaştırma gösterilmez. İlgili fotoğraf yoksa kiracının QR gösterme düğmesi kapalıdır; bu arayüz kuralı backend’de zorunlu fotoğraf politikası uygulandığı anlamına gelmez.
+- QR ekranları kiracının kod göstermesiyle eşya sahibinin kamerayla okutmasını ayırır. Okutmadan önce güncel rezervasyon alınır; sonuç mesajı gösterilir. Tamamlanmış kayıtta QR eylemi yoktur. Gerçek JWT rol yetkilendirmesi henüz yoktur.
+- Seçim dışında kalan alan koyulaştırılır; temizleme ve sade açıklamalar vardır. Sonuca otomatik kaydırılır. Fotoğraf seçimi iptal edildiğinde yanlış başarı mesajı artık gösterilmez.
+- O aşamada 7 Flutter testi geçti; dar ekran/büyük yazıda notlara erişim ve fotoğraf öncesi kapalı QR kapsandı. Analiz temizdi. APK derlenip telefona kuruldu. Kullanıcının o sırada gönderdiği QR ekran görüntüsünden karşılaştırma doğruluğu sonucu çıkarılmadı.
+
+### Yaygın farklarda kalite kontrolü — 28 Kasım 2026
+
+- Sonraki gerçek karşılaştırma görüntüsünde tüm mouse seçilmesine rağmen kenar, tekerlek ve parlak yüzey kutuları oluştu. Alan seçimi tek başına eğri/parlak eşya için tek homografiyi yeterli kılmaz.
+- Bir kutu kırpmanın %60’ından fazlasını kapsıyorsa veya 3×3 ızgaranın en az altı hücresinde geçerli piksellerin %10’undan fazlası değişiyorsa sonuç `inconclusive` / `distributed_differences` olur; kırmızı kutulu görsel döndürülmez. Bu temkinli mühendislik kuralıdır, kalibre edilmiş sınıflandırıcı değildir.
+- Büyük veya çok sayıda gerçek hasar da bu kontrolü tetikleyebilir. Arayüz elle inceleme ister; belirsizlik hasarsızlık sayılmaz.
+- O aşamada 15 Python testi geçti. İnce kenar ve yaygın değişiklikler belirsiz kalırken yerel değişiklikler işaretlenebiliyordu.
+- Eski mouse çiftinde tüm eşyayı kapsayan 16 kırpma denendi: önce kutu üreten 11 sonuç belirsiz oldu; dördü zaten dar eşleşme, biri büyük sahne farkı nedeniyle belirsizdi. Bunlar yaklaşık kırpmalardı; telefondaki kesin seçim kaydedilmemişti. Tek çiftteki bu gözlem bir doğruluk oranı veya etiketli veri kümesi değildir.
+- Gerçek kullanıcı fotoğrafları depo dışında tutuldu, Git’e eklenmedi.
+
+### Işığa daha dayanıklı yüzey karşılaştırması — 28 Kasım 2026
+
+- `photometry.py`, ortak geçerli piksellerde normalize evrişim kullanarak iki göreli ölçekte log-yoğunluğun yavaş değişen aydınlatmasını azaltır. Sağlam tek genel kontrast ölçeği gamma farkını azaltır. Yerel izleri korumak için piksel bazında şekil/yoğunluk dönüşümü uydurulmaz.
+- CLAHE özellik eşleştirmesini destekler. Aday bölgeler için hem normalize yapısal fark hem yerel ayrıntı kontrastı gerekir. İnce çizikleri korumak için kontur alanı/açma filtresi yerine bağlı piksel bileşenleri kullanılır.
+- Çok karanlık/parlak piksellerde büyük değişim `lost_surface_detail` üretir; kayıp görüntü bilgisi yeniden oluşturulamaz. Dağılım, ortak alan, geometri ve yaygın fark kontrolleri korunur.
+- Başarılı sonuçta `comparisonMethod=multiscale_log_structure_v1` bulunur. `similarity` normalize yapıyı, `rawSimilarity` düzeltilmemiş gri SSIM’i ölçer. Bunlar hasar olasılığı değildir; yöntem sürümleri arasında eşdeğer kabul edilmemelidir.
+- O aşamada 20 Python testi geçti: pozlama, yumuşak gölge/parlak alan, gamma, 2/3 piksellik çizgiler, 25 piksellik koyu yama ve aşırı pozlama. Sentetik izler gerçek fiziksel çizik başarısını kanıtlamaz.
+- Üretilmiş bir doku ve kırpılmış gerçek mouse fotoğrafında, dört sentetik ışık dönüşümüyle kutusuz karşılaştırma 5/8’den 8/8’e; yapay çizik yakalama 6/8’den 8/8’e çıktı. Bunlar yerel regresyon sayılarıdır; genel doğruluk oranı değildir. Daha geniş etiketli değerlendirme gerekir.
+- İlk iki bağımsız mouse çekiminin deneme kırpması hâlâ `distributed_differences` verir. Işık işleme gelişti; çekim açısı/eğri yüzey hizalaması çözülmüş değildir. Güçlü yansıma, keskin gölge, yumuşak lekeler ve yalnız renk değişimi önemli sınırlardır. Kutusuz sonuç hasarsızlık kararı değildir.
+- Docker yeni modülü içerir. Veritabanı/kimlik bilgisi değişikliği veya dış AI servisi eklenmedi.
+- Kaynak: [MIT Computational Photography — aydınlatma etkileri](https://people.csail.mit.edu/fredo/comp-photo-book/08-single-image-computational-photography-09-illumination-related-effects-in-a-single-image.html).
+
+### QR hata mesajı takibi — 28 Kasım 2026
+
+- Bildirilen doğrulama hatasından sonra salt okunur kontrolde en yeni demo rezervasyonun `Active` ve teslim kodunun yerel saatle 22:34’te kullanılmış olduğu görüldü. Teslim saklanmıştı; arayüz mesajının kesin nedeni belirlenemedi. Tanılama sırasında durum elle değiştirilmedi.
+- QR çağrıları 404 kayıt bulunamadı, 400 geçersiz içerik ve 409 kullanılmış/süresi dolmuş/durum değişmiş yanıtlarını ayrı Türkçe açıklamalarla gösterir. `ReservationApiException.statusCode`, QR içeriğini göstermeden HTTP kodunu korur. Doğrulama sonrası durum uzlaştırması sürer.
+- 404/409 mesaj kontrolleri dahil 9 Flutter testi geçti; analiz temizdi.
+
+### Düşük dokulu yüzeylerde hizalama — 28 Kasım 2026
+
+- Yeni, sabit arka planlı mouse çifti önceki elde çekilen çiftten farklıdır ve ayrı incelenmiştir. İki fotoğraf da kendisiyle karşılaştırılınca kutu üretmez. Yeni bağımsız çiftin yaklaşık tüm-eşya kırpmalarında genel görünüm güçlü biçimde eşleşse de yüzey farkları sürer.
+- `alignment.py` ORB/RANSAC’ı korur. Özellikler yetersiz veya dar bir yerdeyse yalnız seçili-alan isteklerinde affine ECC denenir. Korelasyon en az 0.97 olmalı; yoğunluk değişimi, sınırlı ölçek/eğme/öteleme ve ortak alan kontrolleri geçmelidir. Alternatif hizalamada normalize SSIM ortalaması en az 0.96 olmalıdır; aksi halde `surface_alignment_uncertain` döner. Eşikler kalibre edilmiş güven/doğruluk değil, mühendislik kontrolleridir.
+- Yerel şekil bozma uydurulmaz. Testteki yeni izin genel affine hizalamayla silinmediği kontrol edilir.
+- Tüm-alan ECC görünüm benzerliğini desteklerken yüzey sonucu belirsizse `overallAppearance=similar`, genel görünümle hasar değerlendirme yeterliliğini ayırır. Kimlik veya hasarsızlık kararı değildir.
+- Flutter, dar eşleşmenin küçük alan seçildiği anlamına gelmediğini açıklar. Belirsiz sonuçlarda tekrar alan seçtirmek yerine mevcut fotoğraf önizlemelerine yönlendirir. Benzer genel görünümün ayrı başlığı vardır.
+- O aşamada 25 Python testi geçti: aynı düşük dokulu şekil, öteleme/pozlama, yeni izi koruma, tek renk/ilgisiz görüntüyü reddetme ve ışık testleri. Docker `alignment.py` dosyasını içerir.
+- Gerçek fotoğraf kontrolleri yaklaşık kırpma kullandı; telefondaki kesin koordinatlar kaydedilmemişti. Bağımsız çekimlerde yüzey değerlendirmesi sınırlı kalır.
+- Kaynak: [OpenCV ECC hizalama](https://legacy-docs.opencv.org/4.x/dc/d6b/group__video__track.html).
+
+### Tekrarlanabilir değerlendirme — 1 Aralık 2026
+
+Biçim örneği: `services/image-comparison/evaluation.example.json`. Gerçek fotoğrafları ve çalışma manifestini depo dışında sakla. Fotoğraf yolları manifestin klasörüne göre çözülür. Etiketler kullanıcı tarafından `unchanged`, `changed` veya `unlabeled` olarak verilir. İsteğe bağlı `beforeRegion` / `afterRegion`, servisle aynı normalize koordinat sözleşmesini kullanır.
+
+Görüntü servisi klasöründen çalıştır:
+
+```text
+python evaluate.py --manifest C:/path/to/dataset.json --output C:/path/to/report.json
+```
+
+Rapor; tamamlanan karşılaştırma, belirsiz sonuç, giriş hatası, değişmemiş çiftte aday var/yok ve değişmiş çiftte aday var/yok sayılarını ayırır. Belirsiz çift başarılı değişmemiş karşılaştırma sayılmaz. Adayın varlığı yalnız çift düzeyinde bir gözlemdir; doğru hasar konumu veya gerçek hasar doğruluğu kanıtı değildir. Eksik dosya sıfırdan farklı çıkış kodu üretir; temiz sonuç sayılmaz. Rapor görsel verisini ve dosya yollarını içermez.
+
+28 Python testi geçti; ölçüm sayacı bütünlüğü de denetlendi. Kaydedilmiş mouse fotoğraflarının üç durumlu yerel raporunda iki kendisiyle karşılaştırma kutusuz, bir bağımsız çift belirsizdir. `unchanged` etiketi kullanıcının beyanıdır; bağımsız ölçülmüş gerçeklik değildir. Arka plan ayırma ve toleranslı kenar denemeleri bu çifti güvenilir biçimde çözmediği için uygulamaya eklenmedi; yayımlanan algoritma bu deneylerle değiştirilmedi.
+
+## English
+
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **9 Flutter**, **28 Python** tests. Tests were not rerun for this documentation edit.
+
+### Implemented development workflow
 
 Flutter creates/lists/cancels reservations and exposes an owner demo inbox.
 Approved reservations can issue a five-minute one-use delivery QR, upload delivery
@@ -12,7 +154,7 @@ All `/api/demo/*` routes return 404 outside Development. They use the fixed demo
 item and renter and DO NOT provide authentication or real owner verification.
 Do not expose this development API to the public Internet.
 
-## Local services
+### Local services
 
 - API: `http://localhost:5125`
 - Android emulator host alias: `http://10.0.2.2:5125`
@@ -32,7 +174,7 @@ endpoint decodes the image and checks dimensions (minimum side 64 pixels,
 maximum 30 million pixels). Uploads require the image service to be available.
 Production integration needs authenticated file access, retention and storage backups.
 
-## Integration work requiring the other branches
+### Integration work requiring the other branches
 
 Replace demo identities with verified JWT claims. Resolve owners from the listing
 module, not a client-supplied owner ID. Restrict reads and status actions to the
@@ -43,7 +185,7 @@ still need this authorization before production.
 FCM/SignalR are the fourth member's integration: publish reservation decisions and
 delivery/return events through their agreed notification contracts.
 
-## Image comparison limitations
+### Image comparison limitations
 
 ORB + RANSAC aligns textured images; SSIM detects visible differences within shared
 coverage. Weak texture, viewpoint, lighting, moved backgrounds or occlusion can
@@ -51,10 +193,10 @@ produce inconclusive or false-positive results. Red boxes support human review;
 the service never decides liability or deducts deposits. Use controlled photo
 angles and a labeled evaluation set before reporting accuracy.
 
-## Manual test pack (partially completed)
+### Manual test pack (partially completed)
 
 1. Create, reject/approve, cancel and rebook through mobile.
-2. Capture the delivery photo while Approved. In Rezervasyonlarım, show the QR
+2. Capture the delivery photo while Approved. In Kiralamalarım, show the QR
    on one screen. In Gelen talepler, open the scanner for that reservation on
    the other device and scan it once.
 3. Confirm Active, DeliveryRecord and RentalTransaction; reject QR replay.
@@ -68,7 +210,7 @@ angles and a labeled evaluation set before reporting accuracy.
 QR camera testing needs a second screen showing the issued QR. Development
 identity handling is a single-demo-party prototype, not two-party authorization.
 
-## Automated verification of this package
+### Initial verification snapshot (2026-11-28)
 
 - Backend: 13 tests, including persisted delivery/return and QR replay checks.
 - Flutter: 3 tests (reservation form state and HTTP request/conflict behavior).
@@ -102,7 +244,7 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   mouse. The new selected-region workflow below reduces outside-background
   influence; accuracy evaluation on labeled real scenes remains outstanding.
 
-## Selected-region image comparison (2026-11-28)
+### Selected-region image comparison (2026-11-28)
 
 - Flutter now asks the user to draw an object rectangle in each photo before
   comparison. The displayed image excludes letterboxing from normalized coordinates;
@@ -136,7 +278,7 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   rather than unreliable boxes. Phone verification of the new selector is pending.
 - Alignment reference: [OpenCV feature matching and homography](https://docs.opencv.org/4.x/d7/dff/tutorial_feature_homography.html).
 
-## Mobile usability update (2026-11-28)
+### Mobile usability update (2026-11-28)
 
 - Shared navy/lavender theme with a gradient home card, consistent cards, distinct
   success/waiting/error status colors, and human-readable
@@ -164,7 +306,7 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   The UI APK was built and installed on the physical Android phone. New comparison
   accuracy was not claimed from the user's screenshot, which showed a QR page.
 
-## Widespread-difference quality guard (2026-11-28)
+### Widespread-difference quality guard (2026-11-28)
 
 - A subsequent real comparison screenshot showed boxes around the mouse outline,
   wheel and reflective surface despite full-object selection. Region selection
@@ -184,7 +326,7 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   observation on one pair, not an accuracy estimate or a labeled evaluation set.
 - Real user photos were kept outside the repository and were not committed.
 
-## Illumination-resistant structure comparison (2026-11-28)
+### Illumination-resistant structure comparison (2026-11-28)
 
 - `photometry.py` removes smooth log-intensity shading at two relative spatial
   scales, with normalized convolution restricted to common valid pixels. A robust
@@ -217,7 +359,7 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   or external AI service are introduced.
 - Method background: [MIT Computational Photography: illumination effects](https://people.csail.mit.edu/fredo/comp-photo-book/08-single-image-computational-photography-09-illumination-related-effects-in-a-single-image.html).
 
-## QR error-message follow-up (2026-11-28)
+### QR error-message follow-up (2026-11-28)
 
 - A reported verification failure was followed by a read-only check showing the
   latest demo reservation Active and its delivery token consumed at 22:34 local.
@@ -229,7 +371,7 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   QR contents. The existing status reconciliation after verification is retained.
 - Nine Flutter tests pass, including HTTP 404/409 QR message checks; analysis clean.
 
-## Low-texture registration follow-up (2026-11-28)
+### Low-texture registration follow-up (2026-11-28)
 
 - The latest fixed-background mouse pair is a different pair from the earlier
   hand-held images. It was inspected separately. Both new photos compare with
@@ -256,7 +398,7 @@ identity handling is a single-demo-party prototype, not two-party authorization.
   coordinates. Surface-condition evaluation on independent captures is still limited.
 - Algorithm reference: [OpenCV ECC registration](https://legacy-docs.opencv.org/4.x/dc/d6b/group__video__track.html).
 
-## Repeatable evaluation (2026-12-01)
+### Repeatable evaluation (2026-12-01)
 
 Use `services/image-comparison/evaluation.example.json` as the manifest format.
 Store real photos and the working manifest outside the repository. Photo paths
