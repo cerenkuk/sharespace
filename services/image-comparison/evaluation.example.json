@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {
+      "id": "same-object-different-light",
+      "label": "unchanged",
+      "before": "private-photos/delivery.jpg",
+      "after": "private-photos/return.jpg",
+      "beforeRegion": {"x": 0.1, "y": 0.1, "width": 0.8, "height": 0.8},
+      "afterRegion": {"x": 0.1, "y": 0.1, "width": 0.8, "height": 0.8}
+    }
+  ]
+}

@@ -35,3 +35,4 @@ uploads/
 **/__pycache__/
 **/.venv/
 **/TestResults/
+**/private-photos/

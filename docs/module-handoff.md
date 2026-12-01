@@ -255,3 +255,32 @@ identity handling is a single-demo-party prototype, not two-party authorization.
 - The real photo checks used approximate full-object crops, not logged exact phone
   coordinates. Surface-condition evaluation on independent captures is still limited.
 - Algorithm reference: [OpenCV ECC registration](https://legacy-docs.opencv.org/4.x/dc/d6b/group__video__track.html).
+
+## Repeatable evaluation (2026-12-01)
+
+Use `services/image-comparison/evaluation.example.json` as the manifest format.
+Store real photos and the working manifest outside the repository. Photo paths
+are resolved relative to that manifest. Labels are user-supplied `unchanged`,
+`changed` or `unlabeled`; `beforeRegion` and `afterRegion` are optional normalized
+regions using the same contract as the service.
+
+From the image-comparison service directory, run:
+
+```text
+python evaluate.py --manifest C:/path/to/dataset.json --output C:/path/to/report.json
+```
+
+The report separates compared cases, inconclusive cases, input errors, unchanged
+pairs with/without candidates and changed pairs with/without candidates. An
+inconclusive pair is never counted as an unchanged success. Candidate presence is
+only a pair-level observation: it does not establish correct defect localization
+or real-world damage accuracy. Missing files fail with a nonzero exit code and
+are not treated as clean comparisons. Reports exclude image data and file paths.
+
+All 28 Python tests pass, including evaluation-count integrity checks. A local
+three-case report for the saved mouse photos contains two self-comparisons without
+candidates and one independent capture pair that remains inconclusive. Its
+`unchanged` label reflects the user's report, not an independently measured truth.
+Experiments with foreground separation and tolerant edges were kept outside the
+application: neither reliably solved the independent-pair case. The deployed
+comparison algorithm was not changed by those experiments.
