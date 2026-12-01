@@ -62,7 +62,7 @@ Bu rehber yeni çekimleri eşleştirmeye yardımcı olur; eski fotoğrafları d�
 
 ### Fotoğrafları yan yana inceleme
 
-Aktif veya tamamlanmış kayıtta iki fotoğraf mevcutsa “Yan yana incele” açılır. En son teslim ve en son iade fotoğrafı, tarihleriyle gösterilir. İki parmakla 8 kata kadar büyütüp her fotoğrafı ayrı kaydırabilir, “Alt alta göster” ile düzeni değiştirebilir ve “Görünümü sıfırla” ile başlangıca dönebilirsin. Görseller kırpılmadan görüntü alanına sığdırılır. Otomatik karşılaştırmanın belirsiz sonuç ekranındaki “Fotoğrafları incele” de aynı ekrana gider. Fotoğraf yüklenemezse yeniden deneme sunulur. Bu ekran inceleme içindir; otomatik hizalama veya hasar kararı uygulamaz, fotoğrafları değiştirmez.
+Aktif veya tamamlanmış kayıtta iki fotoğraf mevcutsa “Yan yana incele” açılır. En son teslim ve en son iade fotoğrafı, tarihleriyle gösterilir. + / − düğmeleriyle veya iki parmakla 8 kata kadar büyütüp her fotoğrafı ayrı kaydırabilir, “Alt alta göster” ile düzeni değiştirebilir ve “Görünümü sıfırla” ile başlangıca dönebilirsin. Görseller kırpılmadan görüntü alanına sığdırılır. Otomatik karşılaştırmanın belirsiz sonuç ekranındaki “Fotoğrafları incele” de aynı ekrana gider. Fotoğraf yüklenemezse yeniden deneme sunulur. Çift dokunma 2,5 kata büyütür; tekrar çift dokunma başlangıç görünümüne döner. Bu ekran inceleme içindir; otomatik hizalama veya hasar kararı uygulamaz, fotoğrafları değiştirmez.
 
 ### Kontroller ve platform sınırları
 
@@ -71,7 +71,7 @@ flutter analyze
 flutter test
 ```
 
-Son kaydedilen doğrulamada 17 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
+Son kaydedilen doğrulamada 18 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
 
 [Flutter belgeleri](https://docs.flutter.dev/) · [Ayrıntılı devir notları](../docs/module-handoff.md)
 
@@ -135,7 +135,7 @@ This guidance helps match new captures; it does not repair old photos or guarant
 
 ### Side-by-side photo review
 
-“Yan yana incele” opens when an active/completed rental has both photos. The latest delivery and return photos appear with their timestamps. Pinch to zoom up to 8×, pan each photo independently, switch to a stacked layout, or reset both views. Photos fit the viewport without cropping. “Fotoğrafları incele” on an inconclusive automatic result opens the same screen. Failed images offer retry. This is a review view: it applies no automatic alignment/damage decision and does not modify stored photos.
+“Yan yana incele” opens when an active/completed rental has both photos. The latest delivery and return photos appear with their timestamps. Use + / − buttons or pinch to zoom up to 8×, pan each photo independently, switch to a stacked layout, or reset both views. Photos fit the viewport without cropping. “Fotoğrafları incele” on an inconclusive automatic result opens the same screen. Failed images offer retry. Double-tap zooms to 2.5×; a second double-tap resets that photo. This is a review view: it applies no automatic alignment/damage decision and does not modify stored photos.
 
 ### Checks and platform limits
 
@@ -144,6 +144,6 @@ flutter analyze
 flutter test
 ```
 
-The most recently recorded verification passed 17 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
+The most recently recorded verification passed 18 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
 
 [Flutter documentation](https://docs.flutter.dev/) · [Detailed handoff notes](../docs/module-handoff.md)

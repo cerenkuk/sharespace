@@ -42,7 +42,7 @@ class _PhotoReviewPageState extends State<PhotoReviewPage> {
           Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Text(
-                  'İki parmakla büyüt, sürükleyerek ayrıntılara bak. '
+                  '+ düğmesiyle veya çift dokunarak büyüt. Sürükleyerek ayrıntılara bak. '
                   'Fotoğraflar ayrı hareket eder; otomatik hizalama uygulanmaz.',
                   style: Theme.of(context).textTheme.bodySmall)),
           Padding(
@@ -105,6 +105,24 @@ class _PhotoPane extends StatefulWidget {
 
 class _PhotoPaneState extends State<_PhotoPane> {
   int _attempt = 0;
+  Size _viewport = Size.zero;
+
+  void _zoomTo(double requested) {
+    final scale = requested.clamp(1.0, 8.0);
+    if (scale == 1 || _viewport.isEmpty) {
+      widget.controller.value = Matrix4.identity();
+      return;
+    }
+    final center = Offset(_viewport.width / 2, _viewport.height / 2);
+    final scene = widget.controller.toScene(center);
+    final dx = (center.dx - scene.dx * scale)
+        .clamp(_viewport.width * (1 - scale), 0.0);
+    final dy = (center.dy - scene.dy * scale)
+        .clamp(_viewport.height * (1 - scale), 0.0);
+    widget.controller.value = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(dx, dy, 0);
+  }
+
   @override
   Widget build(BuildContext context) => DecoratedBox(
         decoration: BoxDecoration(
@@ -122,40 +140,71 @@ class _PhotoPaneState extends State<_PhotoPane> {
                     Text(widget.date,
                         style: Theme.of(context).textTheme.labelSmall),
                   ])),
-          Expanded(
-              child: ClipRect(
-                  child: InteractiveViewer(
-                      transformationController: widget.controller,
-                      minScale: 1,
-                      maxScale: 8,
-                      child: SizedBox.expand(
-                          child: Image(
-                        key: ValueKey(_attempt),
-                        image: widget.image,
-                        fit: BoxFit.contain,
-                        loadingBuilder: (context, child, progress) =>
-                            progress == null
-                                ? child
-                                : const Center(
-                                    child: CircularProgressIndicator()),
-                        errorBuilder: (context, error, stack) => Center(
-                            child: SingleChildScrollView(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text('Fotoğraf yüklenemedi.',
-                                          textAlign: TextAlign.center),
-                                      TextButton(
-                                          onPressed: () async {
-                                            await widget.image.evict();
-                                            if (mounted) {
-                                              setState(() => _attempt++);
-                                            }
-                                          },
-                                          child: const Text('Yeniden dene'))
-                                    ]))),
-                      ))))),
+          ValueListenableBuilder<Matrix4>(
+              valueListenable: widget.controller,
+              builder: (context, matrix, child) {
+                final scale = matrix.getMaxScaleOnAxis();
+                return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                          tooltip: '${widget.title} fotoğrafını küçült',
+                          visualDensity: VisualDensity.compact,
+                          onPressed:
+                              scale <= 1 ? null : () => _zoomTo(scale / 1.5),
+                          icon: const Icon(Icons.remove_circle_outline)),
+                      Flexible(
+                          child: Text('${scale.toStringAsFixed(1)}×',
+                              style: Theme.of(context).textTheme.labelSmall)),
+                      IconButton(
+                          tooltip: '${widget.title} fotoğrafını büyüt',
+                          visualDensity: VisualDensity.compact,
+                          onPressed:
+                              scale >= 8 ? null : () => _zoomTo(scale * 1.5),
+                          icon: const Icon(Icons.add_circle_outline)),
+                    ]);
+              }),
+          Expanded(child: LayoutBuilder(builder: (context, constraints) {
+            _viewport = constraints.biggest;
+            return ClipRect(
+                child: GestureDetector(
+                    onDoubleTap: () => _zoomTo(
+                        widget.controller.value.getMaxScaleOnAxis() > 1
+                            ? 1
+                            : 2.5),
+                    child: InteractiveViewer(
+                        transformationController: widget.controller,
+                        minScale: 1,
+                        maxScale: 8,
+                        child: SizedBox.expand(
+                            child: Image(
+                          key: ValueKey(_attempt),
+                          image: widget.image,
+                          fit: BoxFit.contain,
+                          loadingBuilder: (context, child, progress) =>
+                              progress == null
+                                  ? child
+                                  : const Center(
+                                      child: CircularProgressIndicator()),
+                          errorBuilder: (context, error, stack) => Center(
+                              child: SingleChildScrollView(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Text('Fotoğraf yüklenemedi.',
+                                            textAlign: TextAlign.center),
+                                        TextButton(
+                                            onPressed: () async {
+                                              await widget.image.evict();
+                                              if (mounted) {
+                                                setState(() => _attempt++);
+                                              }
+                                            },
+                                            child: const Text('Yeniden dene'))
+                                      ]))),
+                        )))));
+          })),
         ]),
       );
 }
