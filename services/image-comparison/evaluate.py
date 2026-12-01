@@ -39,7 +39,7 @@ async def load(path):
     return await decode(UploadFile(filename=path.name, file=io.BytesIO(raw)))
 
 
-async def evaluate(manifest_path):
+async def evaluate(manifest_path, *, alignment_estimator=None):
     manifest_path = Path(manifest_path).resolve()
     manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
     cases = manifest.get('cases')
@@ -62,7 +62,8 @@ async def evaluate(manifest_path):
         try:
             before = await load(manifest_path.parent / case['before'])
             after = await load(manifest_path.parent / case['after'])
-            result = compare_images(before, after, case.get('beforeRegion'), case.get('afterRegion'))
+            result = compare_images(before, after, case.get('beforeRegion'), case.get('afterRegion'),
+                                    alignment_estimator=alignment_estimator)
             record.update(status=result['status'], reason=result.get('reason'),
                           candidateCount=len(result.get('boxes', [])),
                           comparisonMethod=result.get('comparisonMethod'),

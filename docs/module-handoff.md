@@ -4,7 +4,7 @@
 
 ## Türkçe
 
-Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **18 Flutter**, **37 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **18 Flutter**, **40 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
 
 ### Uygulanan geliştirme akışı
 
@@ -161,9 +161,13 @@ Hizalamada iki fotoğrafın da nokta yayılımı doğrulanır; en az 12 RANSAC i
 
 Yan yana incelemede tek dokunmanın büyütmediği geri bildirimi üzerine her fotoğrafa + / − düğmeleri, anlık büyütme oranı ve çift dokunarak büyütme/sıfırlama eklendi. Merkezdeki ayrıntı korunarak 1–8× aralığı uygulanır; iki görüntü bağımsız kalır. En son fotoğraf çiftinin ekrana bağlanması, düğmeyle büyütme, çift dokunma, küçültme ve sıfırlama dahil 18 Flutter testi geçti; analiz temiz.
 
+### 1 Aralık 2026: LightGlue / LoFTR çevrimdışı deneyi
+
+`benchmark_learned.py`, sürümü ve özeti sabitlenmiş yerel ağırlıklarla tekrar çalıştırılabilir karşılaştırma sağlar. LightGlue 24 yapay kontrolü korudu, dört gerçek senaryonun tamamı belirsiz kaldı. LoFTR dört gerçek senaryoda bir yanlış aday sonucu (15 kutu) ve üç belirsiz sonuç verdi. Modeller üretim yoluna alınmadı; mobil uygulama değişmedi. Kullanıcı yalnızca hasarsız örneklerin bulunduğunu belirtti; gerçek hasar başarısı doğrulanamaz. 40 Python testi geçti. Model, özel görsel ve ham raporlar depo dışında kaldı. Kurulum/kullanım [servis belgesinde](../services/image-comparison/README.md).
+
 ## English
 
-This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **18 Flutter**, **37 Python** tests. Tests were not rerun for this documentation edit.
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **18 Flutter**, **40 Python** tests. Tests were not rerun for this documentation edit.
 
 ### Implemented development workflow
 
@@ -472,3 +476,7 @@ Both input match distributions are validated and at least 12 RANSAC inliers are 
 ### December 1, 2026: visible zoom controls
 
 Following feedback that a single tap did not zoom, each review photo now has + / − buttons, a zoom indicator and double-tap zoom/reset. Centered detail is preserved within 1–8×; images remain independent. All 18 Flutter tests passed, including latest-pair navigation, button zoom, double-tap, zoom-out and reset; analysis clean.
+
+### December 1, 2026: offline LightGlue / LoFTR experiment
+
+`benchmark_learned.py` enables repeatable runs with version/hash-pinned local weights. LightGlue retained 24 synthetic controls, with all four real scenarios inconclusive. LoFTR produced one false-candidate result (15 boxes) and three inconclusive results on the four real scenarios. Neither was promoted to the production path; mobile is unchanged. The user confirmed only unchanged examples are available; real damage detection cannot be validated. All 40 Python tests passed. Models, private photos and raw reports remain outside Git. Setup/usage is in the [service guide](../services/image-comparison/README.md).

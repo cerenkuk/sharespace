@@ -59,7 +59,7 @@ def crop_region(image, region):
     return image[top:bottom, left:right].copy()
 
 
-def compare_images(before, after, before_region=None, after_region=None):
+def compare_images(before, after, before_region=None, after_region=None, *, alignment_estimator=None):
     if (before_region is None) != (after_region is None):
         raise HTTPException(422, "Select regions in both photos")
     before = crop_region(before, before_region)
@@ -70,7 +70,8 @@ def compare_images(before, after, before_region=None, after_region=None):
     clipped_after = float(((gray_after <= 4) | (gray_after >= 251)).mean())
     if max(clipped_before, clipped_after) > 0.25 and abs(clipped_after - clipped_before) > 0.20:
         return {"status": "inconclusive", "reason": "lost_surface_detail", "requiresHumanReview": True}
-    matrix, alignment_method, reason = estimate_alignment(gray_before, gray_after, allow_area=before_region is not None)
+    estimator = alignment_estimator or estimate_alignment
+    matrix, alignment_method, reason = estimator(gray_before, gray_after, allow_area=before_region is not None)
     if matrix is None:
         return {"status": "inconclusive", "reason": reason, "requiresHumanReview": True}
     h, w = gray_before.shape
