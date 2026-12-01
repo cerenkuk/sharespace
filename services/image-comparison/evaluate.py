@@ -53,10 +53,12 @@ async def evaluate(manifest_path):
             raise ValueError('Labels must be unchanged, changed or unlabeled')
         if not all(isinstance(case.get(key), str) and case[key] for key in ('before', 'after')):
             raise ValueError('Each case needs before and after file paths')
+        if 'group' in case and (not isinstance(case['group'], str) or not case['group'].strip()):
+            raise ValueError('Group must be a non-empty string')
         identifiers.add(case['id'])
     results = []
     for case in cases:
-        record = {'id': case['id'], 'label': case['label']}
+        record = {'id': case['id'], 'label': case['label'], 'group': case.get('group', 'unspecified')}
         try:
             before = await load(manifest_path.parent / case['before'])
             after = await load(manifest_path.parent / case['after'])
@@ -69,7 +71,9 @@ async def evaluate(manifest_path):
         except (OSError, HTTPException) as error:
             record.update(status='error', reason='file_unavailable' if isinstance(error, OSError) else str(error.detail))
         results.append(record)
-    return {'summary': summarize(results), 'results': results,
+    groups = {group: summarize([r for r in results if r['group'] == group])
+              for group in sorted({r['group'] for r in results})}
+    return {'summary': summarize(results), 'groups': groups, 'results': results,
             'notice': 'Pair-level candidate presence only. Inconclusive/error cases are not successful comparisons. Real-world damage accuracy and localization are not measured.'}
 
 

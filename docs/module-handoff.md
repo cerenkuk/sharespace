@@ -4,7 +4,7 @@
 
 ## Türkçe
 
-Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **15 Flutter**, **28 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **15 Flutter**, **32 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
 
 ### Uygulanan geliştirme akışı
 
@@ -145,9 +145,13 @@ Rapor; tamamlanan karşılaştırma, belirsiz sonuç, giriş hatası, değişmem
 - Analiz temiz, 15 Flutter testi geçti; Android APK derlendi ve OPPO'ya yüklendi. Gerçek çekim kontrolü kullanıcıyla sıradaki adımdır. iOS test edilmedi.
 - Eski fotoğraf çiftinde ışık/açı kaynaklı yanlış farklar çözülmüş değildir. Yerel deneylerde optik akış, yama karşılaştırması ve algısal özellikler güvenilir ayrım sağlamadı; deney kodları/model uygulamaya eklenmedi. Yeni çekim rehberi hasar sınıflandırma garantisi değildir.
 
+### 1 Aralık 2026: sabit fotoğraf regresyon kümesi
+
+Yerel küme 24 yapay kontrol ve iki gerçek fotoğraf çiftinin dört kırpma/tüm-alan senaryosunu içerir. Yapay kontrollerde 12 değişikliksiz örnek kutusuz, 12 çizgili örnek kutulu sonuçlandı. Gerçek çekim senaryolarının üçü belirsiz; eski değişikliksiz çiftin tüm-alan sonucu 14 yanlış aday kutu verdi. Yeni çift etiketsizdir. Bunlar genel doğruluk ölçümü değildir. 32 Python testi geçti; hizalama algoritması değişmedi. Üretim komutları ve sınırlamalar [servis belgesinde](../services/image-comparison/README.md). Kişisel görseller Git'e eklenmedi.
+
 ## English
 
-This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **15 Flutter**, **28 Python** tests. Tests were not rerun for this documentation edit.
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **15 Flutter**, **32 Python** tests. Tests were not rerun for this documentation edit.
 
 ### Implemented development workflow
 
@@ -440,3 +444,7 @@ comparison algorithm was not changed by those experiments.
 - `guided_capture_page.dart` owns camera lifecycle, permission/error handling and preview; `guided_photo.dart` handles EXIF orientation, center cropping and JPEG preparation. No backend contract/database change.
 - Analysis clean; 15 Flutter tests passed. Android APK built and installed on the OPPO. A real capture check with the user is next; iOS was not tested.
 - Lighting/angle false differences on the old photo pair remain unresolved. Local optical-flow, patch and perceptual-feature experiments did not reliably separate them from damage; experimental code/model were not shipped. Guided capture does not guarantee damage classification.
+
+### December 1, 2026: fixed photo regression dataset
+
+The local dataset contains 24 synthetic controls plus four crop/full-frame scenarios from two real photo pairs. All 12 unchanged controls were box-free; all 12 artificial-line controls produced candidates. Three real-capture scenarios were inconclusive; the old unchanged pair's full-frame result produced 14 false candidate boxes. The new pair is unlabeled. These are not general accuracy estimates. 32 Python tests passed; the alignment algorithm is unchanged. Commands and limitations are in the [service guide](../services/image-comparison/README.md). Private photos were not added to Git.
