@@ -4,7 +4,7 @@
 
 ## Türkçe
 
-Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **9 Flutter**, **28 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **15 Flutter**, **28 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
 
 ### Uygulanan geliştirme akışı
 
@@ -138,9 +138,16 @@ Rapor; tamamlanan karşılaştırma, belirsiz sonuç, giriş hatası, değişmem
 
 28 Python testi geçti; ölçüm sayacı bütünlüğü de denetlendi. Kaydedilmiş mouse fotoğraflarının üç durumlu yerel raporunda iki kendisiyle karşılaştırma kutusuz, bir bağımsız çift belirsizdir. `unchanged` etiketi kullanıcının beyanıdır; bağımsız ölçülmüş gerçeklik değildir. Arka plan ayırma ve toleranslı kenar denemeleri bu çifti güvenilir biçimde çözmediği için uygulamaya eklenmedi; yayımlanan algoritma bu deneylerle değiştirilmedi.
 
+### 1 Aralık 2026: yönlendirmeli çekim
+
+- İade kamerası son teslim fotoğrafını ayarlanabilir saydamlıkla gösterir. Çekim yönü ve merkez kırpma oranı referansa uyar; referans fotoğrafa işlenmez. İnceleme ve yeniden çekim sonrası kullanıcı onayıyla yüklenir. Galeri korunur.
+- `guided_capture_page.dart` kamera yaşam döngüsü, izin/hata ve önizleme akışını; `guided_photo.dart` EXIF yönü, merkez kırpma ve JPEG hazırlığını yönetir. Backend sözleşmesi/veritabanı değişmedi.
+- Analiz temiz, 15 Flutter testi geçti; Android APK derlendi ve OPPO'ya yüklendi. Gerçek çekim kontrolü kullanıcıyla sıradaki adımdır. iOS test edilmedi.
+- Eski fotoğraf çiftinde ışık/açı kaynaklı yanlış farklar çözülmüş değildir. Yerel deneylerde optik akış, yama karşılaştırması ve algısal özellikler güvenilir ayrım sağlamadı; deney kodları/model uygulamaya eklenmedi. Yeni çekim rehberi hasar sınıflandırma garantisi değildir.
+
 ## English
 
-This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **9 Flutter**, **28 Python** tests. Tests were not rerun for this documentation edit.
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **15 Flutter**, **28 Python** tests. Tests were not rerun for this documentation edit.
 
 ### Implemented development workflow
 
@@ -426,3 +433,10 @@ candidates and one independent capture pair that remains inconclusive. Its
 Experiments with foreground separation and tolerant edges were kept outside the
 application: neither reliably solved the independent-pair case. The deployed
 comparison algorithm was not changed by those experiments.
+
+### December 1, 2026: guided capture
+
+- The return camera overlays the latest delivery photo with adjustable opacity. Orientation and center-crop ratio follow the reference, which is never blended into the saved photo. Review/retake precede explicit upload; gallery remains available.
+- `guided_capture_page.dart` owns camera lifecycle, permission/error handling and preview; `guided_photo.dart` handles EXIF orientation, center cropping and JPEG preparation. No backend contract/database change.
+- Analysis clean; 15 Flutter tests passed. Android APK built and installed on the OPPO. A real capture check with the user is next; iOS was not tested.
+- Lighting/angle false differences on the old photo pair remain unresolved. Local optical-flow, patch and perceptual-feature experiments did not reliably separate them from damage; experimental code/model were not shipped. Guided capture does not guarantee damage classification.

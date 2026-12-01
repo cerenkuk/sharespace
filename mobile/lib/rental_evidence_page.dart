@@ -5,6 +5,7 @@ import 'reservation_api.dart';
 import 'object_region_page.dart';
 import 'rental_qr_page.dart';
 import 'share_ui.dart';
+import 'guided_capture_page.dart';
 
 class RentalEvidencePage extends StatefulWidget {
   const RentalEvidencePage(
@@ -97,14 +98,39 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final image = await ImagePicker()
-          .pickImage(source: source, imageQuality: 85, maxWidth: 2000);
+      String? path;
+      if (source == ImageSource.camera) {
+        String? referenceUrl;
+        if (_status == 'Active') {
+          final delivery = ((_data?['photos'] as List?) ?? [])
+              .where((p) => p['purpose'] == 0)
+              .toList()
+            ..sort((a, b) => DateTime.parse(b['createdAtUtc'])
+                .compareTo(DateTime.parse(a['createdAtUtc'])));
+          if (delivery.isEmpty) {
+            setState(() {
+              _busy = false;
+              _messageWarning = true;
+              _message =
+                  'Referans için teslim fotoğrafı bulunamadı. Kayıtları yenile veya galeriden fotoğraf seç.';
+            });
+            return;
+          }
+          referenceUrl = _photoUrl(delivery.first);
+        }
+        path = await Navigator.of(context).push<String>(MaterialPageRoute(
+            builder: (_) => GuidedCapturePage(referenceUrl: referenceUrl)));
+      } else {
+        path = (await ImagePicker()
+                .pickImage(source: source, imageQuality: 85, maxWidth: 2000))
+            ?.path;
+      }
       if (!mounted) return;
       setState(() => _busy = false);
-      if (image == null) return;
+      if (path == null) return;
       await _run(() async {
         await _api.uploadPhoto(widget.reservationId,
-            _status == 'Approved' ? 'Delivery' : 'Return', image.path);
+            _status == 'Approved' ? 'Delivery' : 'Return', path!);
         _comparison = null;
       }, 'Fotoğraf kaydedildi.');
     } catch (_) {

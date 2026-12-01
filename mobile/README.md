@@ -52,6 +52,14 @@ flutter run -d $deviceId --dart-define=API_BASE_URL=http://127.0.0.1:5125
 
 Görsel karşılaştırmada iki fotoğrafta da aynı eşya yüzünü seç. “Genel görünüm benzer” sonucu, yüzeyin hasarsız olduğunun kanıtı değildir. Belirsiz sonuçlar elle incelenmelidir; gerçek çekimlerde doğruluk geliştirmesi devam etmektedir.
 
+### Referanslı kamera çekimi
+
+“Fotoğraf çek” uygulama içindeki arka kamerayı açar. İadede en son teslim fotoğrafı yarı saydam gösterilir; görünürlüğünü ve saydamlığını değiştirebilirsin. Aynı yüzü, açıyı ve uzaklığı eşleştir; çekimi inceleyip “Fotoğrafı kullan” ile yükle. Geri dönmek yükleme yapmaz. Galeriden seçim kullanılabilir.
+
+Ekran teslim fotoğrafının yönüne döner. Netlik/pozlama destekleyen cihazlarda çekim için sabitlenir; ayrı çekimlerin ışığını eşitlemez. JPEG referansın oranına ortadan kırpılır, EXIF yönü düzeltilir ve uzun kenarı en fazla 2000 piksel olur. Referans kaydedilen fotoğrafa eklenmez. Yeni `camera` ve `image` paketleri kullanılır; kamera Android API 24 ve iOS 13 veya üstünü gerektirir.
+
+Bu rehber yeni çekimleri eşleştirmeye yardımcı olur; eski fotoğrafları düzeltmez ve hasarsızlık garantisi vermez. Kamera izni veya referans yükleme hatasında açıklama ve yeniden deneme sunulur. Yeni kamera akışının fiziksel cihazda çekim kontrolü henüz kullanıcıyla tamamlanmalıdır.
+
 ### Kontroller ve platform sınırları
 
 ```powershell
@@ -59,7 +67,7 @@ flutter analyze
 flutter test
 ```
 
-Son kaydedilen doğrulamada 9 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
+Son kaydedilen doğrulamada 15 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
 
 [Flutter belgeleri](https://docs.flutter.dev/) · [Ayrıntılı devir notları](../docs/module-handoff.md)
 
@@ -113,6 +121,14 @@ Save the return photo before the return QR is verified. Completed records retain
 
 Select the same object face in both comparison photos. “Similar overall appearance” does not prove that the surface is damage-free. Inconclusive results require manual inspection; accuracy on independent real captures is still being improved.
 
+### Guided camera capture
+
+“Fotoğraf çek” opens the in-app rear camera. Returns show the latest delivery photo as a translucent reference with visibility and opacity controls. Match the same face, angle and distance; review the shot and upload with “Fotoğrafı kullan”. Going back uploads nothing. Gallery selection remains available.
+
+The screen follows the reference orientation. Focus/exposure are locked where supported, without equalizing lighting across sessions. The JPEG is center-cropped to the reference ratio, EXIF orientation is baked in, and the longest edge is limited to 2000 pixels. The reference is never blended into the saved photo. New dependencies are `camera` and `image`; camera requires Android API 24 or iOS 13 and later.
+
+This guidance helps match new captures; it does not repair old photos or guarantee an undamaged object. Permission/reference failures provide explanation and retry. The new capture workflow still needs a physical-device shot checked with the user.
+
 ### Checks and platform limits
 
 ```powershell
@@ -120,6 +136,6 @@ flutter analyze
 flutter test
 ```
 
-The most recently recorded verification passed 9 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
+The most recently recorded verification passed 15 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
 
 [Flutter documentation](https://docs.flutter.dev/) · [Detailed handoff notes](../docs/module-handoff.md)
