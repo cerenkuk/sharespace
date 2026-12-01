@@ -6,6 +6,7 @@ import 'object_region_page.dart';
 import 'rental_qr_page.dart';
 import 'share_ui.dart';
 import 'guided_capture_page.dart';
+import 'photo_review_page.dart';
 
 class RentalEvidencePage extends StatefulWidget {
   const RentalEvidencePage(
@@ -327,6 +328,12 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                           icon: const Icon(Icons.compare_outlined),
                           label:
                               const Text('Eşya alanlarını seç ve karşılaştır')),
+                      OutlinedButton.icon(
+                          onPressed: _busy || _loading || !paired
+                              ? null
+                              : () => _reviewPhotos(photos),
+                          icon: const Icon(Icons.view_column_outlined),
+                          label: const Text('Yan yana incele')),
                     ])),
               if (_comparison != null)
                 SectionCard(
@@ -372,19 +379,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                           onPressed: _busy
                               ? null
                               : _comparison!['status'] == 'inconclusive'
-                                  ? () {
-                                      final target = _photosKey.currentContext;
-                                      if (target != null) {
-                                        Scrollable.ensureVisible(target,
-                                            duration: const Duration(
-                                                milliseconds: 350));
-                                      } else {
-                                        _scrollController.animateTo(0,
-                                            duration: const Duration(
-                                                milliseconds: 350),
-                                            curve: Curves.easeOut);
-                                      }
-                                    }
+                                  ? () => _reviewPhotos(photos)
                                   : () => _compare(photos),
                           icon: Icon(_comparison!['status'] == 'inconclusive'
                               ? Icons.photo_library_outlined
@@ -482,6 +477,21 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                             ))
                         .toList()),
             ]));
+  }
+
+  void _reviewPhotos(List<dynamic> photos) {
+    final sorted = List<dynamic>.of(photos)
+      ..sort((a, b) => DateTime.parse(b['createdAtUtc'])
+          .compareTo(DateTime.parse(a['createdAtUtc'])));
+    final before = sorted.firstWhere((p) => p['purpose'] == 0);
+    final after = sorted.firstWhere((p) => p['purpose'] == 1);
+    Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => PhotoReviewPage(
+              before: NetworkImage(_photoUrl(before)),
+              after: NetworkImage(_photoUrl(after)),
+              beforeDate: friendlyDate(before['createdAtUtc'], time: true),
+              afterDate: friendlyDate(after['createdAtUtc'], time: true),
+            )));
   }
 
   String _photoUrl(dynamic photo) =>
