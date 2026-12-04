@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -11,45 +12,138 @@ class RentalQrPage extends StatefulWidget {
       {required this.reservationId,
       required this.purpose,
       this.scanOnly = false,
+      this.api,
+      this.scanCode,
       super.key});
   final String reservationId;
   final String purpose;
   final bool scanOnly;
+  final ReservationApi? api;
+  final Future<String?> Function()? scanCode;
   @override
   State<RentalQrPage> createState() => _RentalQrPageState();
 }
 
-class _RentalQrPageState extends State<RentalQrPage> {
-  final _api = ReservationApi(
-      baseUrl: const String.fromEnvironment('API_BASE_URL',
-          defaultValue: 'http://10.0.2.2:5125'));
+class _RentalQrPageState extends State<RentalQrPage>
+    with WidgetsBindingObserver {
+  late final _api = widget.api ??
+      ReservationApi(
+          baseUrl: const String.fromEnvironment('API_BASE_URL',
+              defaultValue: 'http://10.0.2.2:5125'));
   Map<String, dynamic>? _payload;
   String? _error;
   bool _busy = false;
   DateTime? _expires;
   Timer? _timer;
+  bool _checking = false;
+  bool _finished = false;
+  bool _appActive = true;
+  String? _statusNote;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (!widget.scanOnly) _issue();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    if (_appActive && _payload != null) {
+      unawaited(_checkState(silent: true));
+    }
+  }
+
+  String _failureMessage(Object error, {bool invalidCode = false}) {
+    if (error is ReservationApiException) return error.message;
+    if (error is SocketException || error is HttpException) {
+      return 'Sunucuya bağlantı kurulamadı. Telefonun bilgisayar bağlantısını ve sunucunun açık olduğunu kontrol edip tekrar dene.';
+    }
+    if (error is TimeoutException) {
+      return 'Sunucu yanıtı gecikti. İşlemin durumunu kontrol et; tamamlanmamışsa tekrar dene.';
+    }
+    if (error is FormatException) {
+      return invalidCode
+          ? 'Bu kod seçilen rezervasyona veya işlem türüne ait değil.'
+          : 'Sunucudan gelen QR bilgileri okunamadı. Listeyi yenileyip tekrar dene.';
+    }
+    return 'QR işlemi tamamlanamadı. Tekrar dene.';
+  }
+
+  Future<bool> _finishIfCompleted() async {
+    if (_finished) return true;
+    final reservation = await _api.getReservation(widget.reservationId);
+    final status = reservation['status'];
+    final completed = widget.purpose == 'Delivery'
+        ? status == 'Active' || status == 'Completed'
+        : status == 'Completed';
+    if (!completed || !mounted) return false;
+    _finished = true;
+    _timer?.cancel();
+    Navigator.pop(context, true);
+    return true;
+  }
+
+  Future<void> _checkState({bool silent = false}) async {
+    if (!mounted || _checking || _busy || _finished || widget.scanOnly) return;
+    _checking = true;
+    if (!silent) {
+      setState(() {
+        _error = null;
+        _statusNote = null;
+      });
+    }
+    try {
+      if (await _finishIfCompleted()) return;
+      if (!silent && mounted) {
+        setState(() => _statusNote =
+            'Kod henüz doğrulanmadı. Eşya sahibi okuttuğunda bu ekran otomatik kapanır.');
+      }
+    } catch (error) {
+      // Never log QR contents, tokens or response bodies.
+      debugPrint('QR status check failed (${error.runtimeType})');
+      if (!silent && mounted) setState(() => _error = _failureMessage(error));
+    } finally {
+      _checking = false;
+      if (!silent && mounted && !_finished) setState(() {});
+    }
+  }
+
   Future<void> _issue() async {
+    _timer?.cancel();
     setState(() {
       _busy = true;
       _error = null;
       _payload = null;
+      _expires = null;
+      _statusNote = null;
     });
     try {
       final value = await _api.issueToken(widget.reservationId, widget.purpose);
-      if (!mounted) return;
+      if (!mounted || _finished) return;
+      final id = value['verificationId'];
+      final token = value['token'];
+      final ttl = value['validForSeconds'];
+      if (id is! String ||
+          id.isEmpty ||
+          token is! String ||
+          !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(token) ||
+          value['purpose'] != widget.purpose ||
+          ttl is! num ||
+          !ttl.isFinite ||
+          ttl <= 0 ||
+          ttl > 300 ||
+          ttl % 1 != 0) {
+        throw const FormatException('Invalid QR response');
+      }
       setState(() {
         _payload = {
           'verificationId': value['verificationId'],
@@ -57,18 +151,29 @@ class _RentalQrPageState extends State<RentalQrPage> {
           'token': value['token'],
           'purpose': widget.purpose == 'Delivery' ? 0 : 1
         };
-        _expires = DateTime.now()
-            .add(Duration(seconds: value['validForSeconds'] as int));
+        _expires = DateTime.now().add(Duration(seconds: ttl.toInt()));
       });
       _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
+      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted || _finished) return;
+        setState(() {});
+        final expired = !DateTime.now().isBefore(_expires!);
+        if (_appActive && (expired || timer.tick % 3 == 0)) {
+          unawaited(_checkState(silent: true));
+        }
+        if (expired) timer.cancel();
       });
     } catch (error) {
+      if (error is ReservationApiException && error.statusCode == 409) {
+        try {
+          if (await _finishIfCompleted()) return;
+        } catch (_) {
+          /* Preserve the original error when state is unavailable. */
+        }
+      }
+      debugPrint('QR issue failed (${error.runtimeType})');
       if (mounted) {
-        setState(() => _error = error is ReservationApiException
-            ? error.message
-            : 'Sunucuya ulaşılamadı. USB bağlantısını kontrol edip tekrar deneyin.');
+        setState(() => _error = _failureMessage(error));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -76,15 +181,18 @@ class _RentalQrPageState extends State<RentalQrPage> {
   }
 
   Future<void> _scan() async {
-    final raw = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => const QrScanPage()));
-    if (raw == null || !mounted) return;
+    if (_busy || _finished) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     var submitted = false;
     try {
+      final raw = widget.scanCode != null
+          ? await widget.scanCode!()
+          : await Navigator.of(context).push<String>(
+              MaterialPageRoute(builder: (_) => const QrScanPage()));
+      if (raw == null || !mounted) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) throw const FormatException();
       final value = decoded;
@@ -96,29 +204,24 @@ class _RentalQrPageState extends State<RentalQrPage> {
       }
       submitted = true;
       await _api.verifyToken(value);
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) {
+        _finished = true;
+        Navigator.pop(context, true);
+      }
     } catch (error) {
       // A response can be lost after the server commits the operation.
       // Reconcile the current rental state before reporting a failure.
       if (submitted) {
         try {
-          final reservation = await _api.getReservation(widget.reservationId);
-          final expected =
-              widget.purpose == 'Delivery' ? 'Active' : 'Completed';
-          if (reservation['status'] == expected) {
-            if (mounted) Navigator.pop(context, true);
-            return;
-          }
+          if (await _finishIfCompleted()) return;
         } catch (_) {
           /* Keep the original error if the status is unavailable. */
         }
       }
       if (mounted) {
-        setState(() => _error = error is FormatException
-            ? 'Bu kod seçilen rezervasyona veya işlem türüne ait değil.'
-            : error is ReservationApiException
-                ? error.message
-                : 'Sunucu yanıtı alınamadı. Bağlantıyı kontrol edip listeyi yenileyin.');
+        debugPrint('QR verification failed (${error.runtimeType})');
+        setState(() => _error = _failureMessage(error,
+            invalidCode: error is FormatException && !submitted));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -205,6 +308,10 @@ class _RentalQrPageState extends State<RentalQrPage> {
                           warning: true,
                           title: 'İşlem tamamlanamadı',
                           message: _error!)),
+                if (_statusNote != null)
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: InfoPanel(message: _statusNote!)),
                 if (_busy) const Center(child: CircularProgressIndicator()),
                 const SizedBox(height: 16),
                 if (!widget.scanOnly)
@@ -214,6 +321,12 @@ class _RentalQrPageState extends State<RentalQrPage> {
                       label: Text(_payload == null
                           ? 'QR kodunu oluştur'
                           : 'Kodu yenile')),
+                if (!widget.scanOnly)
+                  TextButton.icon(
+                      onPressed:
+                          _busy || _checking ? null : () => _checkState(),
+                      icon: const Icon(Icons.fact_check_outlined),
+                      label: Text('$title durumunu kontrol et')),
                 if (widget.scanOnly)
                   FilledButton.icon(
                       onPressed: _busy ? null : _scan,

@@ -4,7 +4,7 @@
 
 ## Türkçe
 
-Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **21 Flutter**, **46 Python** testi. Backend sayısı önceki doğrulamadan gelir; son değişikliklerde Python ve Flutter testleri yeniden çalıştırıldı.
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **28 Flutter**, **46 Python** testi. Backend sayısı önceki doğrulamadan gelir; son değişikliklerde Python ve Flutter testleri yeniden çalıştırıldı.
 
 ### Uygulanan geliştirme akışı
 
@@ -175,9 +175,13 @@ Kullanıcının yeni kitap fotoğraf çifti yerel test setine eklendi. Seçili a
 
 Kitabın sabit seçili alanında 4 kırmızı aday yerine 0 kırmızı + 1 turuncu; tüm görüntüde 9 yerine 1 kırmızı + 2 turuncu kaldı. 48 yapay kontrol korundu; farklı iki kitap çekimine eklenen 6 koyu/açık çizginin hedef noktaları işaretlendi. Bir çizgili örnekte ek yanlış aday kalır. Mouse hâlâ belirsizdir; gerçek hasar başarısı doğrulanmış değildir. 46 Python / 21 Flutter testi ve yerel HTTP kontrolü geçti. Servisler güncellendi, APK derlendi. Alan/kapsama tanımları ve sınırlamalar [servis belgesinde](../services/image-comparison/README.md).
 
+### 4 Aralık 2026: QR akışının kayıtlarla kontrolü
+
+Son demo kaydında tek teslim ve tek iade doğrulaması, iki fotoğraf ve tamamlanmış kiralama doğrulandı. İlk iki teslim kodu kullanılmamış; üçüncü kullanılmış. Geçmiş bağlantı uyarısının kesin nedeni kayıtlardan belirlenemedi. Kiracı QR ekranındaki eksik sunucu durum takibi eklendi; üç saniyelik etkin-ekran GET kontrolü, elle kontrol, doğru hata türü mesajı ve geri dönüşte doğrulama bildirimi var. Yanıt kaybında durum uzlaştırılır; POST tekrarı otomatik değildir. 7 yeni QR testiyle 28 Flutter testi geçti, analiz temiz. Ayrıntılar ve hasar denemesi sırası [QR kontrolünde](qr-manual-audit.md). Backend/görüntü kodu değişmedi; onların önceki test sayıları yeniden doğrulama değildir.
+
 ## English
 
-This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **21 Flutter**, **46 Python** tests. The backend count is from an earlier verification; Python and Flutter tests were rerun for the latest code changes.
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **28 Flutter**, **46 Python** tests. The backend count is from an earlier verification; Python and Flutter tests were rerun for the latest code changes.
 
 ### Implemented development workflow
 
@@ -500,3 +504,7 @@ The user's new book photo pair was added to local regression data. Selected/full
 `photometry.coherent_candidates` checks local phase and energy together. `app.py` retains whole-scene uncertainty decisions on the initial difference mask, and draws insufficiently observed borders orange via `uncertainBoxes`. `comparison_feedback.dart` does not call these clean results; evaluation counts `uncertainOnly`. No new dependency, migration or learned model is required.
 
 The fixed selected book region changed from 4 red candidates to 0 red + 1 orange; full-frame results changed from 9 to 1 red + 2 orange. All 48 synthetic controls were retained, and target points for six artificial dark/light lines across separate book captures were marked. One marked example retains an extra false candidate. Mouse comparisons remain inconclusive; real damage performance is unverified. All 46 Python / 21 Flutter tests and a local HTTP check passed. Services updated; APK built. Coverage definitions and limitations are in the [service guide](../services/image-comparison/README.md).
+
+### December 4, 2026: QR workflow audit
+
+The latest demo record contains one delivery verification, one return verification, two photos and a completed rental. The first two delivery codes were unused; the third was consumed. The historical connection warning's exact cause could not be established. Added missing renter QR status tracking: active-screen GET polling every three seconds, manual checks, specific error categories and confirmation on navigation back. Lost verification responses are reconciled without automatic POST retries. All 28 Flutter tests passed, including seven new QR cases; analysis clean. See the [QR audit](qr-manual-audit.md) for evidence and change-test order. Backend/image code was unchanged; earlier test counts do not represent new reruns.

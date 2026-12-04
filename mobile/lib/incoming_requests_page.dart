@@ -43,6 +43,7 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
       final delivery = current['status'] == 'Approved';
       final verified = await Navigator.of(context).push<bool>(MaterialPageRoute(
           builder: (_) => RentalQrPage(
+              api: _api,
               reservationId: item['id'] as String,
               purpose: delivery ? 'Delivery' : 'Return',
               scanOnly: true)));

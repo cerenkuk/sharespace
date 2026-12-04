@@ -68,6 +68,10 @@ Aktif veya tamamlanmış kayıtta iki fotoğraf mevcutsa “Yan yana incele” a
 
 Kırmızı kutular değişiklik adayıdır. Turuncu kutular yeterli çevre bilgisi bulunmayan kenar bölgeleridir; fotoğrafları büyüterek elle kontrol et. Turuncu kutu hasar bulunduğu anlamına gelmez. Kırmızı kutu olmaması da tüm eşyanın hasarsız olduğunu kanıtlamaz. Küçük karşılaştırma alanında daha geniş alan seçme yönlendirmesi gösterilir.
 
+### QR doğrulama ve bağlantı durumu
+
+Kiracı kodu gösterirken uygulama etkin olduğu sürece doğrulamayı üç saniyede bir kontrol eder. Eşya sahibi okuttuğunda QR ekranı kapanır ve kiralama ekranı doğrulamayı bildirir. “Teslim/İade durumunu kontrol et” ile elle de kontrol edebilirsin. Kod oluşturulamadıysa bağlantı, geciken yanıt veya okunamayan sunucu bilgisi ayrı açıklanır. “QR kodunu oluştur” ile yeniden deneyebilirsin; uygulama POST işlemini otomatik tekrarlamaz. Ayrıntılı [QR kontrol kaydı](../docs/qr-manual-audit.md).
+
 ### Kontroller ve platform sınırları
 
 ```powershell
@@ -75,7 +79,7 @@ flutter analyze
 flutter test
 ```
 
-Son kaydedilen doğrulamada 21 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
+Son kaydedilen doğrulamada 28 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
 
 [Flutter belgeleri](https://docs.flutter.dev/) · [Ayrıntılı devir notları](../docs/module-handoff.md)
 
@@ -145,6 +149,10 @@ This guidance helps match new captures; it does not repair old photos or guarant
 
 Red boxes are change candidates. Orange boxes are border regions without sufficient observed neighborhood; zoom in and inspect them manually. Orange does not mean damage was found. No red boxes does not establish that the entire item is undamaged. Insufficient comparison area prompts a wider selection.
 
+### QR confirmation and connectivity
+
+While the renter displays a code and the app is active, confirmation is checked every three seconds. Owner verification closes the QR screen and updates the rental view. A manual status-check button is also available. Failed issuance distinguishes connectivity, timeout and unreadable server responses. Retry using “QR kodunu oluştur”; POST operations are not retried automatically. See the [QR audit](../docs/qr-manual-audit.md).
+
 ### Checks and platform limits
 
 ```powershell
@@ -152,6 +160,6 @@ flutter analyze
 flutter test
 ```
 
-The most recently recorded verification passed 21 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
+The most recently recorded verification passed 28 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
 
 [Flutter documentation](https://docs.flutter.dev/) · [Detailed handoff notes](../docs/module-handoff.md)

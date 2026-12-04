@@ -150,11 +150,23 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   Future<void> _openQr() async {
     await _refresh();
     if (!mounted || !['Approved', 'Active'].contains(_status)) return;
-    await Navigator.of(context).push<bool>(MaterialPageRoute(
+    final purpose = _status == 'Approved' ? 'Delivery' : 'Return';
+    final verified = await Navigator.of(context).push<bool>(MaterialPageRoute(
         builder: (_) => RentalQrPage(
-            reservationId: widget.reservationId,
-            purpose: _status == 'Approved' ? 'Delivery' : 'Return')));
-    if (mounted) await _refresh();
+            api: _api, reservationId: widget.reservationId, purpose: purpose)));
+    if (mounted) {
+      await _refresh();
+      if (mounted && verified == true && _status != null) {
+        setState(() {
+          _messageWarning = false;
+          _message = purpose == 'Return'
+              ? 'İade doğrulandı. Kiralama tamamlandı.'
+              : _status == 'Completed'
+                  ? 'Bu kiralama tamamlanmış. Son kayıtlar yüklendi.'
+                  : 'Teslim doğrulandı. Kiralama başladı.';
+        });
+      }
+    }
   }
 
   Future<void> _compare(List<dynamic> photos) async {
