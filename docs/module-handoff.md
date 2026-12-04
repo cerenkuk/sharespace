@@ -4,7 +4,7 @@
 
 ## Türkçe
 
-Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **28 Flutter**, **46 Python** testi. Backend sayısı önceki doğrulamadan gelir; son değişikliklerde Python ve Flutter testleri yeniden çalıştırıldı.
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **38 Flutter**, **46 Python** testi. Son QR düzeltmesinde Flutter testleri yeniden çalıştırıldı; backend ve Python sayıları önceki doğrulamalardır.
 
 ### Uygulanan geliştirme akışı
 
@@ -179,9 +179,15 @@ Kitabın sabit seçili alanında 4 kırmızı aday yerine 0 kırmızı + 1 turun
 
 Son demo kaydında tek teslim ve tek iade doğrulaması, iki fotoğraf ve tamamlanmış kiralama doğrulandı. İlk iki teslim kodu kullanılmamış; üçüncü kullanılmış. Geçmiş bağlantı uyarısının kesin nedeni kayıtlardan belirlenemedi. Kiracı QR ekranındaki eksik sunucu durum takibi eklendi; üç saniyelik etkin-ekran GET kontrolü, elle kontrol, doğru hata türü mesajı ve geri dönüşte doğrulama bildirimi var. Yanıt kaybında durum uzlaştırılır; POST tekrarı otomatik değildir. 7 yeni QR testiyle 28 Flutter testi geçti, analiz temiz. Ayrıntılar ve hasar denemesi sırası [QR kontrolünde](qr-manual-audit.md). Backend/görüntü kodu değişmedi; onların önceki test sayıları yeniden doğrulama değildir.
 
+### 4 Aralık 2026: QR sonrasında yanlış bağlantı uyarısının kök nedeni
+
+Yeni regresyon testleri `setState` içinde `Future` döndüren iki liste atamasını yakaladı: eşya sahibi `_requests`, kiracı `_items`. Debug APK'daki Flutter hatası, QR doğrulaması başarılı olsa bile genel bağlantı uyarısına dönüşebiliyordu. Senkron blok atamalarıyla düzeltildi. Eşya sahibi ekranında kalıcı onay, durum/listeden uzlaştırma, eski teslim satırından yanlış iade taramasını önleme ve belirsiz QR sonucuna GET kontrolü eklendi. 38 Flutter testi geçti; analiz temiz. [QR kontrol belgesi](qr-manual-audit.md) ayrıntıları içerir.
+
+Kullanıcının yeni fiziksel denemesinde kitap kapağının sağ üst köşesi bilerek katlandı. API üzerinden aynı kayıtlı fotoğraflarla yapılan tam görüntü ve seçili alan karşılaştırmaları bu köşeyi kırmızıyla işaretledi; kullanıcı da değişikliğin o bölgede olduğunu doğruladı. Önceki karedeki kablonun sonraki karede bulunmaması ek aday üretti. Bu tek pozitif çift genel hasar doğruluğu değildir. Fotoğraflar ve `physical-change-dec04` raporları yerelde kaldı; görüntü algoritması bu QR düzeltmesinde değiştirilmedi.
+
 ## English
 
-This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **28 Flutter**, **46 Python** tests. The backend count is from an earlier verification; Python and Flutter tests were rerun for the latest code changes.
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **38 Flutter**, **46 Python** tests. Flutter tests were rerun for the latest QR fix; backend and Python counts are from earlier verifications.
 
 ### Implemented development workflow
 
@@ -508,3 +514,9 @@ The fixed selected book region changed from 4 red candidates to 0 red + 1 orange
 ### December 4, 2026: QR workflow audit
 
 The latest demo record contains one delivery verification, one return verification, two photos and a completed rental. The first two delivery codes were unused; the third was consumed. The historical connection warning's exact cause could not be established. Added missing renter QR status tracking: active-screen GET polling every three seconds, manual checks, specific error categories and confirmation on navigation back. Lost verification responses are reconciled without automatic POST retries. All 28 Flutter tests passed, including seven new QR cases; analysis clean. See the [QR audit](qr-manual-audit.md) for evidence and change-test order. Backend/image code was unchanged; earlier test counts do not represent new reruns.
+
+### December 4, 2026: root cause of the false connection warning after QR
+
+Regression tests caught two Future-returning `setState` assignments: owner `_requests` and renter `_items`. Flutter's debug-APK error could become a generic connection warning even after successful QR verification. Synchronous block assignments fix both. Added persistent owner confirmation, state/list reconciliation, prevention of stale delivery rows opening a return scanner, and GET checks for unknown QR outcomes. All 38 Flutter tests passed; analysis clean. See the [QR audit](qr-manual-audit.md).
+
+In the user's new physical trial, the upper-right book-cover corner was deliberately folded. Full-frame and selected-region API comparisons of the stored photos marked that corner red; the user confirmed the location. A cable present only in the earlier photo produced an additional candidate. One positive pair does not establish general damage accuracy. Photos and `physical-change-dec04` reports remain local; the image algorithm was unchanged by this QR fix.

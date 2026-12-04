@@ -30,6 +30,16 @@ Bulunan somut arayüz eksikliği: kiracının kod gösterme ekranı, eşya sahib
 
 Bu rezervasyon tamamlandığından yeni iade fotoğrafı yüklemek için yeni bir demo rezervasyon gerekir. Hasar/değişiklik denemesinde temiz teslim fotoğrafı → teslim QR doğrulaması → işaretli iade fotoğrafı → karşılaştırma sırası izlenir; iade QR'ı en son doğrulanır. Değişiklik testi için çıkarılabilir bir işaret kullanılabilir. Yeni istemci davranışı telefonda bu sırada ayrıca kontrol edilmelidir.
 
+### Teslim kaydedildiği hâlde hata uyarısı: yeniden üretildi ve düzeltildi
+
+Kullanıcı sonraki denemede teslimin kaydedildiğini, fakat ekranda bağlantı uyarısı gördüğünü netleştirdi. Regresyon testleri aynı davranışı yeniden üretti: `IncomingRequestsPage._reload` içindeki `setState(() => _requests = next)` ataması bir `Future` döndürüyordu. Flutter debug APK'da `setState() callback argument returned a Future` hatası oluşuyor, dıştaki genel hata yakalayıcı bunu yanlış biçimde “Bağlantı kurulamadı” diye gösteriyordu. Bu, QR doğrulamasından sonra liste yenilenirken olabiliyordu. `ReservationListPage._refresh` içinde de aynı kalıp bulundu. İkisi de senkron blokla (`setState(() { ...; })`) düzeltildi.
+
+Ek dayanıklılık: eşya sahibi ekranı doğrulamayı sabit bir bilgi alanında gösterir; işlemden sonra hata alınırsa rezervasyon durumu yeniden okunur. Sonuç henüz bilinmiyorsa başarısız denmez. Yenilenen listede doğrulama görünürse uyarı otomatik olarak doğrulama mesajına döner. Eski bir “Teslim kodunu okut” satırı, sunucuda teslim zaten yapılmışken sessizce iade tarayıcısını açmaz.
+
+QR doğrulama isteğinin hem yanıtı hem ilk durum sorgusu kaybolursa tarama ekranı sonucu belirsiz olarak gösterir ve en fazla 30 saniye boyunca üç saniyelik GET kontrolleri yapar. Elle durum kontrolü iki rolde de vardır. Sonuç beklenirken yeniden okutma kapalıdır; sunucuda tamamlanmadığı görüldüğünde kullanıcı yeniden deneyebilir. POST tekrarı otomatik değildir.
+
+Toplam 38 Flutter testi geçti; analiz temiz. Yeni testler iki listedeki yenileme hatasını, teslim/iade sonrası hata uzlaştırmasını, durum uç noktası kapalıyken listeyle doğrulamayı, eski satır/yanlış aşama geçişini, iptali ve belirsiz QR sonucunu kapsar. İlk kod oluşturma denemesinin tarihsel ağ ayrıntıları hâlâ bilinmiyor; ancak doğrulama sonrasındaki bu arayüz hata yolu artık testte somut olarak yeniden üretilip düzeltildi.
+
 ## English
 
 The latest demo reservation from December 4, 2026 was inspected through PostgreSQL, the API and image-service records. Times are local to Istanbul. Raw QR contents and token hashes were not recorded in this document or client logs.
@@ -59,3 +69,13 @@ The concrete UI gap was that the renter's code screen did not check server state
 Seven new QR tests and all 28 Flutter tests passed; analysis clean. Tests cover user-triggered retries after connection/timeout failures, malformed responses, renter polling, lost verification responses, cancellation and wrong-operation codes. Backend/image algorithms were unchanged; the previously recorded 18 backend and 46 Python tests were not rerun for this fix.
 
 This rental is completed, so uploading a new return photo requires another demo reservation. For a change/damage trial, use clean delivery photo → delivery QR verification → marked return photo → comparison, verifying the return QR last. A removable mark can be used for the change test. The new client behavior still needs a physical-device walkthrough in this sequence.
+
+### Recorded delivery followed by an error: reproduced and fixed
+
+The user clarified that delivery was recorded but a connection warning appeared. Regression tests reproduced the same behavior: `IncomingRequestsPage._reload` used `setState(() => _requests = next)`, whose assignment returned a `Future`. Flutter's debug APK raised `setState() callback argument returned a Future`, and the outer catch mislabeled it as a connection failure. This could occur while refreshing the list after successful QR verification. `ReservationListPage._refresh` had the same pattern. Both now use synchronous block callbacks (`setState(() { ...; })`).
+
+Additional resilience: owner confirmation is shown in a persistent information panel, with reservation-state reconciliation after exceptions. Unknown outcomes are not called failures; an updated list containing the completed verification clears the warning. A stale delivery row cannot silently open a return scanner after delivery already completed.
+
+If both a verification response and its first status probe are lost, the scanner shows an unknown outcome and performs GET checks every three seconds for up to 30 seconds. Both roles have manual status checks. Rescanning is disabled while the outcome is unknown; explicit retry becomes available after the server is observed not to have completed the step. POSTs are never repeated automatically.
+
+All 38 Flutter tests passed; analysis clean. New coverage includes both list-refresh failures, delivery/return exception reconciliation, confirmation from the list while the status endpoint is unavailable, stale rows/wrong-stage navigation, cancellation and uncertain QR outcomes. Historical network details of the initial issuance remain unknown; this post-verification UI error path was concretely reproduced and fixed.

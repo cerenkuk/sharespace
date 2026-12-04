@@ -4,16 +4,18 @@ import 'rental_evidence_page.dart';
 import 'share_ui.dart';
 
 class ReservationListPage extends StatefulWidget {
-  const ReservationListPage({super.key});
+  const ReservationListPage({this.api, super.key});
+  final ReservationApi? api;
 
   @override
   State<ReservationListPage> createState() => _ReservationListPageState();
 }
 
 class _ReservationListPageState extends State<ReservationListPage> {
-  final _api = ReservationApi(
-      baseUrl: const String.fromEnvironment('API_BASE_URL',
-          defaultValue: 'http://10.0.2.2:5125'));
+  late final _api = widget.api ??
+      ReservationApi(
+          baseUrl: const String.fromEnvironment('API_BASE_URL',
+              defaultValue: 'http://10.0.2.2:5125'));
   late Future<List<Map<String, dynamic>>> _items;
   bool _activeOnly = false;
 
@@ -28,8 +30,11 @@ class _ReservationListPageState extends State<ReservationListPage> {
           defaultValue: '00000000-0000-0000-0000-000000000002'));
 
   Future<void> _refresh() async {
+    if (!mounted) return;
     final next = _load();
-    setState(() => _items = next);
+    setState(() {
+      _items = next;
+    });
     try {
       await next;
     } catch (_) {/* FutureBuilder displays the error. */}

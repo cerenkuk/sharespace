@@ -39,6 +39,7 @@ class _RentalQrPageState extends State<RentalQrPage>
   bool _finished = false;
   bool _appActive = true;
   String? _statusNote;
+  bool _verificationUncertain = false;
 
   @override
   void initState() {
@@ -57,7 +58,7 @@ class _RentalQrPageState extends State<RentalQrPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appActive = state == AppLifecycleState.resumed;
-    if (_appActive && _payload != null) {
+    if (_appActive && (_payload != null || _verificationUncertain)) {
       unawaited(_checkState(silent: true));
     }
   }
@@ -93,7 +94,7 @@ class _RentalQrPageState extends State<RentalQrPage>
   }
 
   Future<void> _checkState({bool silent = false}) async {
-    if (!mounted || _checking || _busy || _finished || widget.scanOnly) return;
+    if (!mounted || _checking || _busy || _finished) return;
     _checking = true;
     if (!silent) {
       setState(() {
@@ -103,7 +104,15 @@ class _RentalQrPageState extends State<RentalQrPage>
     }
     try {
       if (await _finishIfCompleted()) return;
-      if (!silent && mounted) {
+      if (_verificationUncertain && mounted) {
+        _timer?.cancel();
+        setState(() {
+          _verificationUncertain = false;
+          _error = null;
+          _statusNote =
+              'Sunucuda henüz doğrulanmış kayıt görünmüyor. Güncel kodu tekrar okutabilirsin.';
+        });
+      } else if (!silent && mounted) {
         setState(() => _statusNote =
             'Kod henüz doğrulanmadı. Eşya sahibi okuttuğunda bu ekran otomatik kapanır.');
       }
@@ -115,6 +124,18 @@ class _RentalQrPageState extends State<RentalQrPage>
       _checking = false;
       if (!silent && mounted && !_finished) setState(() {});
     }
+  }
+
+  void _watchUncertainVerification() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 3), (timer) {
+      if (!mounted || _finished || !_verificationUncertain) {
+        timer.cancel();
+        return;
+      }
+      if (_appActive) unawaited(_checkState(silent: true));
+      if (timer.tick >= 10) timer.cancel();
+    });
   }
 
   Future<void> _issue() async {
@@ -181,7 +202,7 @@ class _RentalQrPageState extends State<RentalQrPage>
   }
 
   Future<void> _scan() async {
-    if (_busy || _finished) return;
+    if (_busy || _finished || _verificationUncertain) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -220,8 +241,18 @@ class _RentalQrPageState extends State<RentalQrPage>
       }
       if (mounted) {
         debugPrint('QR verification failed (${error.runtimeType})');
-        setState(() => _error = _failureMessage(error,
-            invalidCode: error is FormatException && !submitted));
+        final rejected = error is ReservationApiException &&
+            error.statusCode != null &&
+            error.statusCode! >= 400 &&
+            error.statusCode! < 500;
+        setState(() {
+          _verificationUncertain = submitted && !rejected;
+          _error = _verificationUncertain
+              ? 'Doğrulama isteği gönderildi ama sonucu henüz alınamadı. İşlem tamamlanmış olabilir. Durumu kontrol et; kodu hemen tekrar okutma.'
+              : _failureMessage(error,
+                  invalidCode: error is FormatException && !submitted);
+        });
+        if (_verificationUncertain) _watchUncertainVerification();
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -306,7 +337,9 @@ class _RentalQrPageState extends State<RentalQrPage>
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       child: InfoPanel(
                           warning: true,
-                          title: 'İşlem tamamlanamadı',
+                          title: _verificationUncertain
+                              ? 'Sonuç henüz doğrulanamadı'
+                              : 'İşlem tamamlanamadı',
                           message: _error!)),
                 if (_statusNote != null)
                   Padding(
@@ -321,15 +354,13 @@ class _RentalQrPageState extends State<RentalQrPage>
                       label: Text(_payload == null
                           ? 'QR kodunu oluştur'
                           : 'Kodu yenile')),
-                if (!widget.scanOnly)
-                  TextButton.icon(
-                      onPressed:
-                          _busy || _checking ? null : () => _checkState(),
-                      icon: const Icon(Icons.fact_check_outlined),
-                      label: Text('$title durumunu kontrol et')),
+                TextButton.icon(
+                    onPressed: _busy || _checking ? null : () => _checkState(),
+                    icon: const Icon(Icons.fact_check_outlined),
+                    label: Text('$title durumunu kontrol et')),
                 if (widget.scanOnly)
                   FilledButton.icon(
-                      onPressed: _busy ? null : _scan,
+                      onPressed: _busy || _verificationUncertain ? null : _scan,
                       icon: const Icon(Icons.qr_code_scanner),
                       label: const Text('Kamerayı aç ve okut')),
               ])),

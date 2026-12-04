@@ -18,6 +18,8 @@ class QrApi extends ReservationApi {
   Object? issueError;
   bool invalidResponse = false;
   bool lostVerifyResponse = false;
+  bool failReads = false;
+  bool commitVerification = true;
   @override
   Future<Map<String, dynamic>> issueToken(String id, String purpose) async {
     issueCalls++;
@@ -33,13 +35,16 @@ class QrApi extends ReservationApi {
   @override
   Future<Map<String, dynamic>> getReservation(String id) async {
     readCalls++;
+    if (failReads) throw const SocketException('status unavailable');
     return {'status': status};
   }
 
   @override
   Future<void> verifyToken(Map<String, dynamic> payload) async {
     verifyCalls++;
-    status = payload['purpose'] == 0 ? 'Active' : 'Completed';
+    if (commitVerification) {
+      status = payload['purpose'] == 0 ? 'Active' : 'Completed';
+    }
     if (lostVerifyResponse) throw const SocketException('response lost');
   }
 }
@@ -83,6 +88,76 @@ Future<void> closeQr(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+      'unknown verification waits for read recovery without another POST',
+      (tester) async {
+    final api = QrApi()
+      ..status = 'Active'
+      ..lostVerifyResponse = true
+      ..failReads = true;
+    bool? result;
+    try {
+      await openQr(tester, api,
+          purpose: 'Return',
+          scanOnly: true,
+          onResult: (value) => result = value,
+          scanCode: () async => jsonEncode({
+                'verificationId': verificationId,
+                'reservationId': rentalId,
+                'token': fakeToken,
+                'purpose': 1
+              }));
+      await tapVisible(tester, 'Kamerayı aç ve okut');
+      expect(find.text('Sonuç henüz doğrulanamadı'), findsOneWidget);
+      expect(
+          tester
+              .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Kamerayı aç ve okut'))
+              .onPressed,
+          isNull);
+      api.failReads = false;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+      expect(api.verifyCalls, 1);
+    } finally {
+      await closeQr(tester);
+    }
+  });
+  testWidgets(
+      'manual state check enables retry only after uncommitted state is observed',
+      (tester) async {
+    final api = QrApi()
+      ..status = 'Active'
+      ..lostVerifyResponse = true
+      ..failReads = true
+      ..commitVerification = false;
+    try {
+      await openQr(tester, api,
+          purpose: 'Return',
+          scanOnly: true,
+          scanCode: () async => jsonEncode({
+                'verificationId': verificationId,
+                'reservationId': rentalId,
+                'token': fakeToken,
+                'purpose': 1
+              }));
+      await tapVisible(tester, 'Kamerayı aç ve okut');
+      api.failReads = false;
+      await tapVisible(tester, 'İade durumunu kontrol et');
+      expect(find.textContaining('Sunucuda henüz doğrulanmış kayıt görünmüyor'),
+          findsOneWidget);
+      expect(
+          tester
+              .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Kamerayı aç ve okut'))
+              .onPressed,
+          isNotNull);
+      expect(api.verifyCalls, 1);
+    } finally {
+      await closeQr(tester);
+    }
+  });
   for (final error in [
     const SocketException('offline'),
     TimeoutException('slow')
