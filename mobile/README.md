@@ -64,6 +64,10 @@ Bu rehber yeni çekimleri eşleştirmeye yardımcı olur; eski fotoğrafları d�
 
 Aktif veya tamamlanmış kayıtta iki fotoğraf mevcutsa “Yan yana incele” açılır. En son teslim ve en son iade fotoğrafı, tarihleriyle gösterilir. + / − düğmeleriyle veya iki parmakla 8 kata kadar büyütüp her fotoğrafı ayrı kaydırabilir, “Alt alta göster” ile düzeni değiştirebilir ve “Görünümü sıfırla” ile başlangıca dönebilirsin. Görseller kırpılmadan görüntü alanına sığdırılır. Otomatik karşılaştırmanın belirsiz sonuç ekranındaki “Fotoğrafları incele” de aynı ekrana gider. Fotoğraf yüklenemezse yeniden deneme sunulur. Çift dokunma 2,5 kata büyütür; tekrar çift dokunma başlangıç görünümüne döner. Bu ekran inceleme içindir; otomatik hizalama veya hasar kararı uygulamaz, fotoğrafları değiştirmez.
 
+### Otomatik sonuçtaki renkler
+
+Kırmızı kutular değişiklik adayıdır. Turuncu kutular yeterli çevre bilgisi bulunmayan kenar bölgeleridir; fotoğrafları büyüterek elle kontrol et. Turuncu kutu hasar bulunduğu anlamına gelmez. Kırmızı kutu olmaması da tüm eşyanın hasarsız olduğunu kanıtlamaz. Küçük karşılaştırma alanında daha geniş alan seçme yönlendirmesi gösterilir.
+
 ### Kontroller ve platform sınırları
 
 ```powershell
@@ -71,7 +75,7 @@ flutter analyze
 flutter test
 ```
 
-Son kaydedilen doğrulamada 18 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
+Son kaydedilen doğrulamada 21 Flutter testi geçmiştir. Android APK gerçek OPPO Reno5 Lite üzerinde denenmiştir. iOS dosyaları mevcuttur; iOS derlemesi Windows’ta yapılmamıştır ve macOS/Xcode gerektirir. İstemcinin ağ katmanı `dart:io` kullandığı için bu sürüm web istemcisi olarak doğrulanmamıştır.
 
 [Flutter belgeleri](https://docs.flutter.dev/) · [Ayrıntılı devir notları](../docs/module-handoff.md)
 
@@ -137,6 +141,10 @@ This guidance helps match new captures; it does not repair old photos or guarant
 
 “Yan yana incele” opens when an active/completed rental has both photos. The latest delivery and return photos appear with their timestamps. Use + / − buttons or pinch to zoom up to 8×, pan each photo independently, switch to a stacked layout, or reset both views. Photos fit the viewport without cropping. “Fotoğrafları incele” on an inconclusive automatic result opens the same screen. Failed images offer retry. Double-tap zooms to 2.5×; a second double-tap resets that photo. This is a review view: it applies no automatic alignment/damage decision and does not modify stored photos.
 
+### Automatic-result colors
+
+Red boxes are change candidates. Orange boxes are border regions without sufficient observed neighborhood; zoom in and inspect them manually. Orange does not mean damage was found. No red boxes does not establish that the entire item is undamaged. Insufficient comparison area prompts a wider selection.
+
 ### Checks and platform limits
 
 ```powershell
@@ -144,6 +152,6 @@ flutter analyze
 flutter test
 ```
 
-The most recently recorded verification passed 18 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
+The most recently recorded verification passed 21 Flutter tests. The Android APK was exercised on a physical OPPO Reno5 Lite. iOS files are included, but an iOS build was not run on Windows and requires macOS/Xcode. The network client uses `dart:io`, so this version has not been validated as a web client.
 
 [Flutter documentation](https://docs.flutter.dev/) · [Detailed handoff notes](../docs/module-handoff.md)

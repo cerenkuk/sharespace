@@ -7,6 +7,7 @@ import 'rental_qr_page.dart';
 import 'share_ui.dart';
 import 'guided_capture_page.dart';
 import 'photo_review_page.dart';
+import 'comparison_feedback.dart';
 
 class RentalEvidencePage extends StatefulWidget {
   const RentalEvidencePage(
@@ -196,6 +197,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   }
 
   String _inconclusiveMessage(String? reason) => switch (reason) {
+        'insufficient_comparison_area' =>
+          'Kenarlar çıkarıldığında karşılaştırılabilecek alan çok küçük kalıyor. Eşyanın çevresinde biraz boşluk bırakarak daha geniş bir alan seç veya fotoğrafları kendin incele.',
         'surface_alignment_uncertain' =>
           'Eşyanın genel şekli eşleşti. Ancak yüzey ayrıntıları, hasar kontrolü yapacak kadar tutarlı hizalanamadı. Bu, seçtiğin alanın küçük olduğu anlamına gelmez. Fotoğrafları büyüterek incele.',
         'lost_surface_detail' =>
@@ -210,7 +213,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
         'lighting_changed' =>
           'Işık farkı fazla. Benzer ışıkta çekilmiş fotoğraflar kullanın.',
         'large_scene_change' =>
-          'Seçilen alanlar çok farklı. Aynı eşyanın aynı yüzünü seçin; büyük değişiklikleri elle inceleyin.',
+          'Fotoğraflar arasındaki fark geniş bir alana yayılıyor. Bu, farklı açı, farklı ürün veya büyük bir değişiklik olabilir; iki fotoğrafı kendin incele.',
         _ =>
           'Seçilen alanlar güvenilir biçimde hizalanamadı. Eşyanın aynı yüzünü seçip benzer açıyla tekrar deneyin.',
       };
@@ -341,21 +344,16 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                         key: _resultKey,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                      Text(
-                          _comparison!['overallAppearance'] == 'similar'
-                              ? 'Eşyanın genel görünümü benzer'
-                              : _comparison!['status'] == 'inconclusive'
-                                  ? 'Karşılaştırma net değil'
-                                  : (_comparison!['boxes'] as List).isEmpty
-                                      ? 'Belirgin fark işaretlenmedi'
-                                      : 'İncelenecek farklılıklar var',
+                      Text(comparisonTitle(_comparison!),
                           style: const TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.w800,
                               color: shareInk)),
                       const SizedBox(height: 12),
-                      if (_comparison!['comparisonMethod'] ==
-                          'multiscale_log_structure_v1')
+                      if ([
+                        'multiscale_log_structure_v1',
+                        'multiscale_log_coherence_v2'
+                      ].contains(_comparison!['comparisonMethod']))
                         const Padding(
                             padding: EdgeInsets.only(bottom: 12),
                             child: Text(
@@ -367,7 +365,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                           message: _comparison!['status'] == 'inconclusive'
                               ? _inconclusiveMessage(
                                   _comparison!['reason'] as String?)
-                              : 'Bu, görsel karşılaştırma desteğidir; kesin hasar kararı vermez. Fotoğrafları kendin de incele.'),
+                              : comparisonReviewNotice(_comparison!)),
                       const SizedBox(height: 12),
                       if (_comparison!['annotatedImageBase64'] != null)
                         ClipRRect(

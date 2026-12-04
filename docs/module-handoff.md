@@ -4,7 +4,7 @@
 
 ## Türkçe
 
-Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **18 Flutter**, **40 Python** testi. Bu belge düzenlenirken testler yeniden çalıştırılmamıştır.
+Bu belge mevcut davranışı, kalan entegrasyonu ve tarihli geliştirme/test kayıtlarını birlikte içerir. Eski bölümlerdeki test sayıları o tarihteki durumu gösterir. Son kaydedilen doğrulamalar: **18 backend**, **21 Flutter**, **46 Python** testi. Backend sayısı önceki doğrulamadan gelir; son değişikliklerde Python ve Flutter testleri yeniden çalıştırıldı.
 
 ### Uygulanan geliştirme akışı
 
@@ -169,9 +169,15 @@ Yan yana incelemede tek dokunmanın büyütmediği geri bildirimi üzerine her f
 
 Kullanıcının yeni kitap fotoğraf çifti yerel test setine eklendi. Seçili alan/tüm görüntü yanlış adayları mevcut yolda 4/9, LightGlue'da 9/7 ve LoFTR'da 2/11 oldu. Mevcut yol 24 ek yapay kontrolü korudu; gerçek çiftte hiçbir yöntem kutusuz sonuç vermedi. Bu çalışma algoritmayı veya mobil uygulamayı değiştirmedi; kod testleri yeniden çalıştırılmadı. Fotoğraflar yerelde kaldı. Ayrıntılar [kitap değerlendirmesinde](book-comparison-evaluation.md).
 
+### 4 Aralık 2026: enerji korumalı yapı tutarlılığı
+
+`photometry.coherent_candidates` yerel faz ve enerji dengesini birlikte kontrol eder. `app.py` tüm sahne belirsizliği kararlarını ilk fark maskesinde tutar; yeterince gözlenmeyen kenarları `uncertainBoxes` alanında turuncu işaretler. `comparison_feedback.dart` bu alanları hasarsız sonuç gibi sunmaz; değerlendirme aracı `uncertainOnly` sayar. Yeni paket, veritabanı göçü veya öğrenilmiş model gerektirmez.
+
+Kitabın sabit seçili alanında 4 kırmızı aday yerine 0 kırmızı + 1 turuncu; tüm görüntüde 9 yerine 1 kırmızı + 2 turuncu kaldı. 48 yapay kontrol korundu; farklı iki kitap çekimine eklenen 6 koyu/açık çizginin hedef noktaları işaretlendi. Bir çizgili örnekte ek yanlış aday kalır. Mouse hâlâ belirsizdir; gerçek hasar başarısı doğrulanmış değildir. 46 Python / 21 Flutter testi ve yerel HTTP kontrolü geçti. Servisler güncellendi, APK derlendi. Alan/kapsama tanımları ve sınırlamalar [servis belgesinde](../services/image-comparison/README.md).
+
 ## English
 
-This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **18 Flutter**, **40 Python** tests. Tests were not rerun for this documentation edit.
+This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **21 Flutter**, **46 Python** tests. The backend count is from an earlier verification; Python and Flutter tests were rerun for the latest code changes.
 
 ### Implemented development workflow
 
@@ -488,3 +494,9 @@ Following feedback that a single tap did not zoom, each review photo now has + /
 ### December 4, 2026: book-cover evaluation
 
 The user's new book photo pair was added to local regression data. Selected/full-frame false candidates were 4/9 for the current pipeline, 9/7 for LightGlue and 2/11 for LoFTR. The current pipeline retained 24 additional synthetic controls; no method produced a box-free result on the real pair. No algorithm/mobile change; code tests were not rerun. Photos stayed local. See the [book evaluation](book-comparison-evaluation.md).
+
+### December 4, 2026: energy-constrained structural coherence
+
+`photometry.coherent_candidates` checks local phase and energy together. `app.py` retains whole-scene uncertainty decisions on the initial difference mask, and draws insufficiently observed borders orange via `uncertainBoxes`. `comparison_feedback.dart` does not call these clean results; evaluation counts `uncertainOnly`. No new dependency, migration or learned model is required.
+
+The fixed selected book region changed from 4 red candidates to 0 red + 1 orange; full-frame results changed from 9 to 1 red + 2 orange. All 48 synthetic controls were retained, and target points for six artificial dark/light lines across separate book captures were marked. One marked example retains an extra false candidate. Mouse comparisons remain inconclusive; real damage performance is unverified. All 46 Python / 21 Flutter tests and a local HTTP check passed. Services updated; APK built. Coverage definitions and limitations are in the [service guide](../services/image-comparison/README.md).

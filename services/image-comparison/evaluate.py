@@ -18,7 +18,7 @@ def summarize(results):
     summary = dict(total=len(results), unchanged=0, changed=0, unlabeled=0,
                    compared=0, inconclusive=0, errors=0, unchangedWithCandidate=0,
                    unchangedWithoutCandidate=0, changedWithCandidate=0,
-                   changedWithoutCandidate=0)
+                   changedWithoutCandidate=0, uncertainOnly=0)
     for result in results:
         summary[result['label']] += 1
         if result['status'] == 'error':
@@ -27,6 +27,9 @@ def summarize(results):
             summary['inconclusive'] += 1
         else:
             summary['compared'] += 1
+            if not result['candidateCount'] and result.get('uncertainCandidateCount', 0):
+                summary['uncertainOnly'] += 1
+                continue
             if result['label'] != 'unlabeled':
                 summary[result['label'] + ('WithCandidate' if result['candidateCount'] else 'WithoutCandidate')] += 1
     return summary
@@ -66,6 +69,8 @@ async def evaluate(manifest_path, *, alignment_estimator=None):
                                     alignment_estimator=alignment_estimator)
             record.update(status=result['status'], reason=result.get('reason'),
                           candidateCount=len(result.get('boxes', [])),
+                          uncertainCandidateCount=len(result.get('uncertainBoxes', [])),
+                          evaluatedCoverage=result.get('evaluatedCoverage'),
                           comparisonMethod=result.get('comparisonMethod'),
                           alignmentMethod=result.get('alignmentMethod'),
                           overallAppearance=result.get('overallAppearance'))

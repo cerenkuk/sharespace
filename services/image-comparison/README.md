@@ -45,6 +45,24 @@ python benchmark_learned.py --backend loftr --model C:/models/loftr_outdoor.ckpt
 
 Yerel sonuç: LightGlue 24 yapay kontrolün sonucunu korudu, dört gerçek çekim senaryosunun tamamı belirsiz kaldı. LoFTR yalnızca dört gerçek senaryoda sınandı: üçü belirsiz, eski değişikliksiz çiftin seçili alanında 15 yanlış kutu. Bu nedenle modeller çalışan karşılaştırma yoluna alınmadı. Nokta sayısı veya hizalamanın kabul edilmesi doğru hasar karşılaştırması anlamına gelmez. Elde yalnızca hasarsız gerçek örnekler vardır; yapay çizgiler gerçek hasar doğrulaması sayılmaz. Model ağırlıkları, özel fotoğraflar ve ham raporlar Git'e eklenmedi. Üç yeni deney doğrulama testiyle toplam 40 Python testi geçti.
 
+### Yapı tutarlılığı filtresi v2 — 4 Aralık 2026
+
+`multiscale_log_coherence_v2`, ilk fark maskesinin ardından yerel faz tutarlılığı ve enerji dengesi kontrolü uygular. Önceden var olan yapının küçük kayma/kontrast farkları azaltılır; enerji dengesi yeni koyu/açık işaretlerin faz benzerliği yüzünden silinmesini sınırlar. İki ölçek ve dört yön kullanılır. Yeni paket veya öğrenilmiş model gerektirmez.
+
+Bütün büyük-sahne değişimi, zayıf hizalama ve örtüşme kontrolleri **filtresiz ilk maske** üzerinde kalır. Sonradan piksel silmek, belirsiz bir karşılaştırmayı başarılı sonuca dönüştüremez. Filtre penceresinin dışında kalan görüntü/kırpma kenarlarında yeterli çevre bilgisi olmadığı için bu alanlar değişiklik kanıtı olarak sunulmaz ve gizlenmez:
+
+- `boxes`: değerlendirilebilen iç bölgelerde kalan değişiklik adayları; kırmızı çizilir.
+- `uncertainBoxes`: kenar çevresi yeterince gözlenemeyen fark bölgeleri; turuncu çizilir ve insan incelemesi istenir. Bunlar hasar tespiti değildir.
+- `coverage`: hizalama örtüşmesi; `evaluatedCoverage`: yerel yapının değerlendirilebildiği iç alan oranı. İkisi de doğruluk olasılığı değildir.
+- `changedFraction`, `uncertainChangedFraction`, `rawChangedFraction`: sırasıyla iç alan adayı, belirsiz kenar ve ilk maske piksellerinin geçerli örtüşmeye oranı.
+- İç değerlendirme alanı %25'in altındaysa `insufficient_comparison_area` belirsiz sonucu döner. Bu eşik bir doğruluk yüzdesi değildir.
+
+Değerlendirici turuncu kutusu olup kırmızı kutusu olmayan örneği `uncertainOnly` olarak ayrı sayar; değişikliksiz başarı veya kaçırılmış hasar saymaz. Mobil uygulama da bu duruma “Kenar alanlarını elle kontrol et” başlığını verir.
+
+Sabit kitap seçili-alan senaryosunda önceki 4 kırmızı aday, 0 kırmızı + 1 turuncu alana indi. Tüm kitap görüntüsünde 9 kırmızı aday yerine 1 kırmızı + 2 turuncu kaldı; bu senaryo hâlâ yanlış aday içerir. Eski mouse senaryolarının dördü de belirsiz kaldı. İki veri setindeki 48 yapay kontrolde 24 değişikliksiz örnek kutusuz, 24 çizgili örnek aday kutulu kaldı. Kitabın farklı iki çekimi arasında üç konuma eklenen koyu/açık 6 yapay çizginin tamamında hedef noktayı kapsayan kırmızı kutu bulundu; bir örnekte ek yanlış kırmızı aday da kaldı. Bu testler gerçek hasar doğruluğunu kanıtlamaz.
+
+46 Python ve 21 Flutter testi geçti. Yerel HTTP testi 200 yanıtıyla seçili kitapta 0 kırmızı + 1 turuncuyu doğruladı (bu bilgisayarda yaklaşık 2,6 saniye). Fotoğraflar ve ayrıntılı raporlar depo dışındadır. Tam otomatik kusursuz hasar kararı, ürün kimliği doğrulama veya gerçek eksik-parça başarısı iddia edilmez.
+
 ## English
 
 `build_evaluation_set.py` creates repeatable local regression controls from two photos. Keep private photos outside the repository. Run from this service directory:
@@ -89,3 +107,21 @@ python benchmark_learned.py --backend loftr --model C:/models/loftr_outdoor.ckpt
 Existing outputs are never overwritten. Both use a 640-pixel maximum side, fixed confidence thresholds (LightGlue 0.25; LoFTR 0.5), and the same geometry/surface guards. Model/runtime metadata is recorded under `experiment`. `evaluate()` accepts an optional offline estimator; normal evaluation and HTTP requests retain ORB/SIFT/ECC.
 
 Local results: LightGlue preserved all 24 synthetic control outcomes, but all four real-capture scenarios remained inconclusive. LoFTR was tested only on the four real scenarios: three inconclusive results and 15 false boxes on the old unchanged pair's selected region. Neither model was enabled in the running comparison path. More matching points or an accepted alignment do not establish correct damage comparison. Only unchanged real examples are currently available; artificial lines do not validate real damage detection. Weights, private photos and raw reports were not committed. All 40 Python tests passed, including three new benchmark checks.
+
+### Structural-coherence filter v2 — December 4, 2026
+
+`multiscale_log_coherence_v2` checks local phase agreement and energy balance after the initial difference mask. It reduces small shifts/contrast differences in existing structure; the energy constraint limits removal of new dark/light marks merely because their phases resemble old details. Two scales and four orientations are used. No new dependency or learned model is required.
+
+All large-scene-change, weak-registration and overlap guards remain based on the **unfiltered initial mask**. Removing pixels later cannot promote an inconclusive comparison to success. Crop/warp borders lack the neighborhood needed by the filter; they are neither presented as confirmed change evidence nor hidden:
+
+- `boxes`: interior change candidates, drawn red.
+- `uncertainBoxes`: difference regions lacking observed border neighborhoods, drawn orange for human inspection. These are not damage detections.
+- `coverage`: registration overlap; `evaluatedCoverage`: interior fraction eligible for local structural assessment. Neither is an accuracy probability.
+- `changedFraction`, `uncertainChangedFraction`, `rawChangedFraction`: interior candidate, uncertain-border and initial-mask pixels divided by valid overlap pixels.
+- Below 25% interior assessment coverage, `insufficient_comparison_area` returns inconclusive. This threshold is not an accuracy percentage.
+
+The evaluator counts orange-only outcomes separately as `uncertainOnly`, rather than successful unchanged cases or missed damage. Mobile titles these cases “Kenar alanlarını elle kontrol et”.
+
+The fixed selected book region improved from 4 red candidates to 0 red + 1 orange region. Full-frame book results changed from 9 red candidates to 1 red + 2 orange regions; this case still has a false candidate. All four mouse scenarios remain inconclusive. Across both datasets, 48 synthetic controls retained 24 unchanged box-free outcomes and 24 marked outcomes with candidates. All six artificial dark/light lines inserted at three locations across the two separate book captures retained a red box covering the target point; one example also retained an extra false red candidate. These tests do not establish real damage accuracy.
+
+All 46 Python and 21 Flutter tests passed. A local HTTP 200 smoke check confirmed 0 red + 1 orange for the selected book (approximately 2.6 seconds on this computer). Photos/detailed reports remain outside Git. Perfect autonomous damage decisions, product identity verification and real missing-part performance are not claimed.

@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, UnidentifiedImageError
 from fastapi import FastAPI, Form, HTTPException, UploadFile
 from skimage.metrics import structural_similarity
-from photometry import surface_difference
+from photometry import surface_difference, coherent_candidates, coherence_support
 from alignment import estimate_alignment, area_alignment
 
 app = FastAPI(title="ShareSpace image comparison")
@@ -59,6 +59,16 @@ def crop_region(image, region):
     return image[top:bottom, left:right].copy()
 
 
+def difference_boxes(mask):
+    h, w = mask.shape
+    boxes = []
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    for x, y, bw, bh, area in stats[1:]:
+        if area >= max(30, h * w * 0.0003):
+            boxes.append({"x": int(x), "y": int(y), "width": int(bw), "height": int(bh)})
+    return boxes
+
+
 def compare_images(before, after, before_region=None, after_region=None, *, alignment_estimator=None):
     if (before_region is None) != (after_region is None):
         raise HTTPException(422, "Select regions in both photos")
@@ -99,13 +109,8 @@ def compare_images(before, after, before_region=None, after_region=None, *, alig
     changed_fraction = float(np.count_nonzero(mask) / np.count_nonzero(valid))
     if changed_fraction > 0.35:
         return {"status": "inconclusive", "reason": "large_scene_change", "requiresHumanReview": True}
-    boxes = []
-    _, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
-    for x, y, bw, bh, area in stats[1:]:
-        # Pixel area preserves thin scratches that contourArea/opening removed.
-        if area < max(30, h * w * 0.0003):
-            continue
-        boxes.append({"x": int(x), "y": int(y), "width": int(bw), "height": int(bh)})
+    # Pixel area preserves thin scratches that contourArea/opening removed.
+    boxes = difference_boxes(mask)
     # Thin contour/edge differences can enclose most of the object despite a
     # small changed-pixel fraction. Do not present that as a localized finding.
     # Likewise, widespread differences may be lighting, parallax, or extensive
@@ -127,18 +132,35 @@ def compare_images(before, after, before_region=None, after_region=None, *, alig
                 "appearanceMethod": "ecc_affine" if appearance_match else None,
                 "requiresHumanReview": True,
                 "notice": "Widespread differences cannot be separated reliably from lighting, viewpoint or extensive damage. Inspect both photos manually."}
+    # Keep every uncertainty guard above based on the original evidence.
+    # Filtering must never turn distributed/poorly registered changes into
+    # a successful comparison just by deleting their pixels.
+    raw_changed_fraction = changed_fraction
+    support = coherence_support(valid)
+    if float(support.mean()) < .25:
+        return {"status": "inconclusive", "reason": "insufficient_comparison_area",
+                "requiresHumanReview": True}
+    mask = coherent_candidates(gray_before, aligned_gray, valid, mask)
+    changed_fraction = float(np.count_nonzero(mask[support]) / np.count_nonzero(valid))
+    uncertain_fraction = float(np.count_nonzero(mask[~support]) / np.count_nonzero(valid))
+    boxes = difference_boxes(np.where(support, mask, 0).astype(np.uint8))
+    uncertain_boxes = difference_boxes(np.where(support, 0, mask).astype(np.uint8))
     annotated = aligned.copy()
-    for box in boxes:
-        x, y, bw, bh = (box[key] for key in ("x", "y", "width", "height"))
-        cv2.rectangle(annotated, (x, y), (x + bw, y + bh), (0, 0, 255), 2)
+    for items, color in ((uncertain_boxes, (0, 165, 255)), (boxes, (0, 0, 255))):
+        for box in items:
+            x, y, bw, bh = (box[key] for key in ("x", "y", "width", "height"))
+            cv2.rectangle(annotated, (x, y), (x + bw, y + bh), color, 2)
     ok, encoded = cv2.imencode(".jpg", annotated)
     return {"status": "review_required", "similarity": float(similarity[valid].mean()),
             "rawSimilarity": float(raw_similarity[valid].mean()),
-            "comparisonMethod": "multiscale_log_structure_v1",
+            "comparisonMethod": "multiscale_log_coherence_v2",
             "alignmentMethod": alignment_method,
             "coverage": coverage, "changedFraction": changed_fraction,
+            "rawChangedFraction": raw_changed_fraction,
+            "uncertainChangedFraction": uncertain_fraction,
+            "evaluatedCoverage": float(support.mean()),
             "comparisonScope": "selected_regions" if before_region is not None else "full_image",
-            "boxes": boxes, "imageWidth": w, "imageHeight": h,
+            "boxes": boxes, "uncertainBoxes": uncertain_boxes, "imageWidth": w, "imageHeight": h,
             "annotatedImageBase64": base64.b64encode(encoded).decode() if ok else None,
             "requiresHumanReview": True,
             "notice": "Lighting, angle and background changes can cause differences. This is not a damage decision."}

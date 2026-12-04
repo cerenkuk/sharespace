@@ -39,7 +39,7 @@ class LightingRegressionTests(unittest.TestCase):
                     result = compare_images(before, relight(before, kind))
                     self.assertEqual(result['status'], 'review_required')
                     self.assertEqual(result['boxes'], [])
-                    self.assertEqual(result['comparisonMethod'], 'multiscale_log_structure_v1')
+                    self.assertEqual(result['comparisonMethod'], 'multiscale_log_coherence_v2')
 
     def test_thin_scratch_survives_lighting_correction(self):
         for kind in ('exposure', 'gradient', 'hotspot', 'gamma'):

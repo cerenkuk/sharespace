@@ -7,6 +7,12 @@ from evaluate import evaluate, summarize
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_uncertain_only_regions_are_not_counted_as_clean_comparisons(self):
+        result = summarize([dict(label='unchanged', status='review_required',
+                                 candidateCount=0, uncertainCandidateCount=1)])
+        self.assertEqual(result['uncertainOnly'], 1)
+        self.assertEqual(result['unchangedWithoutCandidate'], 0)
+
     def test_abstentions_do_not_inflate_unchanged_successes_or_hide_misses(self):
         results = [
             {'label': 'unchanged', 'status': 'review_required', 'candidateCount': 0},
