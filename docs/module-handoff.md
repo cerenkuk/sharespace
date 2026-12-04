@@ -165,6 +165,10 @@ Yan yana incelemede tek dokunmanın büyütmediği geri bildirimi üzerine her f
 
 `benchmark_learned.py`, sürümü ve özeti sabitlenmiş yerel ağırlıklarla tekrar çalıştırılabilir karşılaştırma sağlar. LightGlue 24 yapay kontrolü korudu, dört gerçek senaryonun tamamı belirsiz kaldı. LoFTR dört gerçek senaryoda bir yanlış aday sonucu (15 kutu) ve üç belirsiz sonuç verdi. Modeller üretim yoluna alınmadı; mobil uygulama değişmedi. Kullanıcı yalnızca hasarsız örneklerin bulunduğunu belirtti; gerçek hasar başarısı doğrulanamaz. 40 Python testi geçti. Model, özel görsel ve ham raporlar depo dışında kaldı. Kurulum/kullanım [servis belgesinde](../services/image-comparison/README.md).
 
+### 4 Aralık 2026: kitap kapağı doğrulaması
+
+Kullanıcının yeni kitap fotoğraf çifti yerel test setine eklendi. Seçili alan/tüm görüntü yanlış adayları mevcut yolda 4/9, LightGlue'da 9/7 ve LoFTR'da 2/11 oldu. Mevcut yol 24 ek yapay kontrolü korudu; gerçek çiftte hiçbir yöntem kutusuz sonuç vermedi. Bu çalışma algoritmayı veya mobil uygulamayı değiştirmedi; kod testleri yeniden çalıştırılmadı. Fotoğraflar yerelde kaldı. Ayrıntılar [kitap değerlendirmesinde](book-comparison-evaluation.md).
+
 ## English
 
 This document includes current behavior, remaining integration work and dated development/test records. Earlier test counts describe their historical snapshots. Most recently recorded verifications: **18 backend**, **18 Flutter**, **40 Python** tests. Tests were not rerun for this documentation edit.
@@ -480,3 +484,7 @@ Following feedback that a single tap did not zoom, each review photo now has + /
 ### December 1, 2026: offline LightGlue / LoFTR experiment
 
 `benchmark_learned.py` enables repeatable runs with version/hash-pinned local weights. LightGlue retained 24 synthetic controls, with all four real scenarios inconclusive. LoFTR produced one false-candidate result (15 boxes) and three inconclusive results on the four real scenarios. Neither was promoted to the production path; mobile is unchanged. The user confirmed only unchanged examples are available; real damage detection cannot be validated. All 40 Python tests passed. Models, private photos and raw reports remain outside Git. Setup/usage is in the [service guide](../services/image-comparison/README.md).
+
+### December 4, 2026: book-cover evaluation
+
+The user's new book photo pair was added to local regression data. Selected/full-frame false candidates were 4/9 for the current pipeline, 9/7 for LightGlue and 2/11 for LoFTR. The current pipeline retained 24 additional synthetic controls; no method produced a box-free result on the real pair. No algorithm/mobile change; code tests were not rerun. Photos stayed local. See the [book evaluation](book-comparison-evaluation.md).
