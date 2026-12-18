@@ -37,9 +37,9 @@ Telefon push'u isteğe bağlıdır: Android app/google-services.json yerelde sa�
 - 52 backend testi geçti: önceki 35 + 12 güven hesabı/boundary testi + 5 HTTP/SignalR entegrasyon testi. Gerçek kayıt/giriş JWT'leri, konuşma üyeliği/idempotency, gerçek SignalR WebSocket mesajı, yorum yetkisi, gerçek kiralama puanı/raporu, bildirim gizliliği/hatırlatıcı tekrarı, cihaz kaydı sahipliği, Admin rolü ve moderasyonun ilan/rezervasyona etkisi doğrulandı.
 - HTTP testleri izole SQLite kullanır; community tarih sıralamaları test modelinde UTC ticks ile eşlenir. Üretim PostgreSQL modelinde timestamp alanları korunur. Backend build 0 hata/0 uyarı.
 - 55 Flutter testi geçti; flutter analyze temiz. Yeni testler ortak adres/token yenilenmesi, oturum hatası/yeniden deneme, geliştirme anahtarsız giriş, admin görünürlüğü ve bildirim okuma/yenilemeyi kapsar.
-- IntegratedCommunity migration'ı ortak zincire eklendi; önceki migration'lar korunur. Modelde bekleyen fark yok; PostgreSQL idempotent SQL üretildi. Canlı PostgreSQL uygulama/geri yükleme, Firebase cihaz push teslimi ve fiziksel Android/iOS kabulü henüz yapılmadı.
+- IntegratedCommunity migration'ı ortak zincire eklendi; önceki migration'lar korunur. Modelde bekleyen fark yok; PostgreSQL idempotent SQL üretildi. İzole PostgreSQL uygulama/geri yükleme kontrolleri daha sonra tamamlandı; mevcut uygulama veritabanına migration uygulanmadı. Firebase cihaz push teslimi ve fiziksel Android/iOS kabulü henüz yapılmadı.
 
-Android debug derlemesi denendi. Eksik SDK Platform 34 resmî paketle tamamlandı; ardından gereken Platform 35 indirmesi zaman aşımına uğradı (resmî Google adresinden doğrudan indirme de tamamlanmadı). Bu nedenle APK derlemesi tamamlanamadı ve cihazda çalışabilirlik doğrulanmış sayılmamalıdır. Derleme başında firebase_core için ileride built-in Kotlin uyumu gerektirebileceğine dair Flutter uyarısı da görüldü; bu aşamada bağımlılık ana sürümleri/AGP değiştirilmedi.
+SDK 35 sorunu çözüldü ve Android debug APK derlendi; imzası doğrulandı. İzole PostgreSQL üzerinde migration/geri yükleme ve gerçek API kontrolleri tamamlandı. Ayrıntılar: [SDK 35 ve PostgreSQL kabul sonucu](sdk35-postgresql-validation.md).
 
 ## Main öncesi kabul
 

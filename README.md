@@ -10,6 +10,7 @@ ShareSpace; Flutter mobil istemcisi, ASP.NET Core API, PostgreSQL/EF Core veri k
 - [İlan ve arama entegrasyonu](docs/items-search-integration.md)
 - [Güncel rezervasyon, QR ve fotoğraf entegrasyonu](docs/authenticated-rental-integration.md)
 - [Güven ve iletişim entegrasyonu](docs/community-integration.md)
+- [SDK 35, APK ve PostgreSQL kabul sonucu](docs/sdk35-postgresql-validation.md)
 - [PostgreSQL kurulumu](docs/postgresql-setup.md)
 - [Mobil kurulum](mobile/README.md)
 
@@ -32,7 +33,7 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Gerçek cihaz adresi için bilgisayarın erişilebilir adresi kullanılmalıdır. Backend'in etkin dinleme portunu ve launch settings'i kontrol edin. Mevcut verili bir ortamda migration öncesi yedek ve eski demo kimliği/favori kayıtlarının uyumu doğrulanmalıdır. Canlı PostgreSQL ve fiziksel cihaz kabulü henüz tamamlanmamıştır. Güven/iletişim modülü gerçek kullanıcı ve kiralamalarla bağlanmıştır; Firebase cihaz push teslimi ayrıca yapılandırılıp doğrulanmalıdır.
+Gerçek cihaz adresi için bilgisayarın erişilebilir adresi kullanılmalıdır. Backend'in etkin dinleme portunu ve launch settings'i kontrol edin. Mevcut verili bir ortamda migration öncesi yedek ve eski demo kimliği/favori kayıtlarının uyumu doğrulanmalıdır. İzole PostgreSQL 17 migration/geri yükleme ve gerçek API kontrolleri ile Android debug derlemesi tamamlandı. Fiziksel cihaz kabulü henüz yapılmadı. Güven/iletişim modülü gerçek kullanıcı ve kiralamalarla bağlanmıştır; Firebase cihaz push teslimi ayrıca yapılandırılıp doğrulanmalıdır.
 
 ## English
 
