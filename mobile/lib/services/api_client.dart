@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -25,6 +27,28 @@ class ApiClient {
 
   Future<void> clearSession() async {
     final preferences = await SharedPreferences.getInstance();
+    final pushToken = preferences.getString('push_token');
+    if (pushToken != null) {
+      try {
+        await http
+            .delete(Uri.parse('$baseUrl/community/push-devices'),
+                headers: await authorizationHeaders(),
+                body: jsonEncode({'token': pushToken}))
+            .timeout(const Duration(seconds: 8));
+      } catch (_) {
+        // Local sign-out remains available during a network outage.
+      }
+      if (Firebase.apps.isNotEmpty) {
+        try {
+          await FirebaseMessaging.instance.setAutoInitEnabled(false);
+          await FirebaseMessaging.instance.deleteToken();
+        } catch (_) {
+          // The next explicit enable registers the current device again.
+        }
+      }
+    }
+    await preferences.remove('push_token');
+    await preferences.remove('push_enabled');
     await preferences.remove('token');
   }
 

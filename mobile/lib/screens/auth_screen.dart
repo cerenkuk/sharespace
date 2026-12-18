@@ -1,3 +1,4 @@
+import '../design/space_design.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
@@ -127,103 +128,111 @@ class _AuthScreenState extends State<AuthScreen> {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(
-                    Icons.home_work_rounded,
-                    size: 68,
-                    color: Color(0xff216b52),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'ShareSpace',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .65),
+                    borderRadius: BorderRadius.circular(32),
+                    border:
+                        Border.all(color: Colors.white.withValues(alpha: .8))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SpaceArtwork(height: 130),
+                    const SizedBox(height: 12),
+                    Text(
+                      'ShareSpace',
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    Text(
+                      isRegisterMode
+                          ? 'Yeni hesap oluştur'
+                          : 'Hesabına giriş yap',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Daha az satın al, daha çok paylaş.',
+                        textAlign: TextAlign.center),
+                    const SizedBox(height: 28),
+                    if (isRegisterMode) ...[
+                      TextField(
+                        controller: nameController,
+                        textCapitalization: TextCapitalization.words,
+                        keyboardType: TextInputType.text,
+                        autocorrect: true,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Ad soyad',
+                          prefixIcon: Icon(Icons.person_outline),
                         ),
-                  ),
-                  Text(
-                    isRegisterMode
-                        ? 'Yeni hesap oluştur'
-                        : 'Hesabına giriş yap',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 28),
-                  if (isRegisterMode) ...[
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
-                      controller: nameController,
-                      textCapitalization: TextCapitalization.words,
+                      controller: emailController,
+                      // Text input keeps the Turkish keyboard available on the
+                      // emulator. The suffix button makes @ available even when
+                      // the emulator keyboard layout hides the symbol.
                       keyboardType: TextInputType.text,
-                      autocorrect: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Ad soyad',
-                        prefixIcon: Icon(Icons.person_outline),
+                      decoration: InputDecoration(
+                        labelText: 'E-posta',
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        suffixIcon: IconButton(
+                          onPressed: insertAtSymbol,
+                          tooltip: '@ ekle',
+                          icon: const Icon(Icons.alternate_email),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    controller: emailController,
-                    // Text input keeps the Turkish keyboard available on the
-                    // emulator. The suffix button makes @ available even when
-                    // the emulator keyboard layout hides the symbol.
-                    keyboardType: TextInputType.text,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: 'E-posta',
-                      prefixIcon: const Icon(Icons.email_outlined),
-                      suffixIcon: IconButton(
-                        onPressed: insertAtSymbol,
-                        tooltip: '@ ekle',
-                        icon: const Icon(Icons.alternate_email),
+                    TextField(
+                      controller: passwordController,
+                      obscureText: true,
+                      onSubmitted: (_) => isBusy ? null : submit(),
+                      decoration: const InputDecoration(
+                        labelText: 'Şifre (en az 8 karakter)',
+                        prefixIcon: Icon(Icons.lock_outline),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: passwordController,
-                    obscureText: true,
-                    onSubmitted: (_) => isBusy ? null : submit(),
-                    decoration: const InputDecoration(
-                      labelText: 'Şifre (en az 8 karakter)',
-                      prefixIcon: Icon(Icons.lock_outline),
-                    ),
-                  ),
-                  if (errorMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                    if (errorMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          errorMessage!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: isBusy ? null : submit,
                       child: Text(
-                        errorMessage!,
-                        style: const TextStyle(color: Colors.red),
+                        isBusy
+                            ? 'Bekleyin...'
+                            : isRegisterMode
+                                ? 'Kayıt ol'
+                                : 'Giriş yap',
                       ),
                     ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: isBusy ? null : submit,
-                    child: Text(
-                      isBusy
-                          ? 'Bekleyin...'
-                          : isRegisterMode
-                              ? 'Kayıt ol'
-                              : 'Giriş yap',
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: isBusy ? null : toggleMode,
-                    child: Text(
-                      isRegisterMode ? 'Zaten hesabım var' : 'Hesap oluştur',
-                    ),
-                  ),
-                  if (!isRegisterMode)
                     TextButton(
-                      onPressed: isBusy ? null : showPasswordResetInfo,
-                      child: const Text('Şifremi unuttum'),
+                      onPressed: isBusy ? null : toggleMode,
+                      child: Text(
+                        isRegisterMode ? 'Zaten hesabım var' : 'Hesap oluştur',
+                      ),
                     ),
-                ],
+                    if (!isRegisterMode)
+                      TextButton(
+                        onPressed: isBusy ? null : showPasswordResetInfo,
+                        child: const Text('Şifremi unuttum'),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

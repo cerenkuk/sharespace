@@ -1,4 +1,5 @@
 import '../services/api_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -84,16 +85,16 @@ String communityError(Object error) => error is CommunityException
     ? error.message
     : 'İşlem tamamlanamadı. Tekrar deneyin.';
 
-class CommunityPush {
-  CommunityPush(this.api, this.onNotification);
+abstract class PushMessaging {
+  Future<void> prepare();
+  Future<String?> getToken();
+  Stream<String> get tokenChanges;
+  Stream<void> get foregroundMessages;
+}
 
-  final CommunityApi api;
-  final void Function() onNotification;
-  StreamSubscription<String>? _refresh;
-  StreamSubscription<RemoteMessage>? _foreground;
-  String? _token;
-
-  Future<void> enable() async {
+class FirebasePushMessaging implements PushMessaging {
+  @override
+  Future<void> prepare() async {
     if (!Platform.isAndroid ||
         !const bool.fromEnvironment('COMMUNITY_FIREBASE')) {
       throw const CommunityException(
@@ -110,27 +111,67 @@ class CommunityPush {
     }
 
     final messaging = FirebaseMessaging.instance;
+    await messaging.setAutoInitEnabled(true);
     final settings = await messaging.requestPermission();
     if (settings.authorizationStatus == AuthorizationStatus.denied) {
       throw const CommunityException('Telefon bildirim izni vermedi.');
     }
-    final token = await messaging.getToken();
+  }
+
+  @override
+  Future<String?> getToken() => FirebaseMessaging.instance.getToken();
+  @override
+  Stream<String> get tokenChanges => FirebaseMessaging.instance.onTokenRefresh;
+  @override
+  Stream<void> get foregroundMessages =>
+      FirebaseMessaging.onMessage.map((_) {});
+}
+
+class CommunityPush {
+  CommunityPush(this.api, this.onNotification, {PushMessaging? messaging})
+      : _messaging = messaging ?? FirebasePushMessaging();
+
+  final PushMessaging _messaging;
+
+  final CommunityApi api;
+  final void Function() onNotification;
+  StreamSubscription<String>? _refresh;
+  StreamSubscription<void>? _foreground;
+  String? _token;
+
+  Future<void> enable() async {
+    await _messaging.prepare();
+    final token = await _messaging.getToken();
     if (token == null) throw const CommunityException('Cihaz kaydedilemedi.');
     await _register(token);
-    _refresh ??= messaging.onTokenRefresh.listen((token) async {
+    _refresh ??= _messaging.tokenChanges.listen((token) async {
       try {
         await _register(token);
       } catch (_) {
         // The notifications screen can retry registration.
       }
     });
-    _foreground ??= FirebaseMessaging.onMessage.listen((_) => onNotification());
+    _foreground ??=
+        _messaging.foregroundMessages.listen((_) => onNotification());
+  }
+
+  Future<void> restore() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (preferences.getBool('push_enabled') != true) return;
+    try {
+      await enable();
+    } catch (_) {
+      // The notification screen provides an explicit retry.
+    }
   }
 
   Future<void> _register(String token) async {
     await api.request('push-devices', method: 'PUT', body: {'token': token});
-    final previous = _token;
+    final preferences = await SharedPreferences.getInstance();
+    final previous = _token ?? preferences.getString('push_token');
     _token = token;
+    await preferences.setString('push_token', token);
+    await preferences.setBool('push_enabled', true);
     if (previous != null && previous != token) {
       await api
           .request('push-devices', method: 'DELETE', body: {'token': previous});
@@ -140,14 +181,7 @@ class CommunityPush {
   Future<void> close() async {
     await _refresh?.cancel();
     await _foreground?.cancel();
-    final token = _token;
-    if (token != null) {
-      try {
-        await api
-            .request('push-devices', method: 'DELETE', body: {'token': token});
-      } finally {
-        await FirebaseMessaging.instance.deleteToken();
-      }
-    }
+    // Leaving a page only stops its listeners. The device remains registered
+    // for background delivery until the shared account session signs out.
   }
 }

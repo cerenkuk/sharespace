@@ -1,3 +1,4 @@
+import 'design/space_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -9,7 +10,8 @@ import 'services/api_client.dart';
 void main() => runApp(const ShareSpaceApp());
 
 class ShareSpaceApp extends StatefulWidget {
-  const ShareSpaceApp({super.key});
+  const ShareSpaceApp({this.animateBackground = true, super.key});
+  final bool animateBackground;
 
   @override
   State<ShareSpaceApp> createState() => _ShareSpaceAppState();
@@ -69,8 +71,10 @@ class _ShareSpaceAppState extends State<ShareSpaceApp> {
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-          colorSchemeSeed: const Color(0xff216b52), useMaterial3: true),
+      theme: spaceTheme(),
+      builder: (context, child) => SpaceBackground(
+          animate: widget.animateBackground,
+          child: child ?? const SizedBox.shrink()),
       home: home,
     );
   }
