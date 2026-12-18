@@ -79,6 +79,7 @@ class _HomeState extends State<HomeScreen> {
   Future<void> open(Widget page) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
     await load();
+    if (mounted) setState(() => _discover = items.searchItems());
     await _push.restore();
   }
 
@@ -256,6 +257,37 @@ class _HomeState extends State<HomeScreen> {
                         size: 48, color: Color(0xffe5e7ff))),
               ]),
             )),
+        const SizedBox(height: 14),
+        PressableCard(
+            color: const Color(0xffeee7fc),
+            onTap: () => open(AiAssistantPage(api: items)),
+            child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(children: [
+                  Container(
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                          color: const Color(0xff7954bd),
+                          borderRadius: BorderRadius.circular(18)),
+                      child: const Icon(Icons.auto_awesome_rounded,
+                          color: Colors.white, size: 27)),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text('Yapay zekâ asistanı',
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: spaceInk)),
+                        SizedBox(height: 5),
+                        Text('İhtiyacını anlat, uygun eşyaları bulalım.',
+                            style: TextStyle(fontSize: 12, height: 1.5)),
+                      ])),
+                  const Icon(Icons.arrow_outward_rounded,
+                      color: Color(0xff7954bd), size: 21),
+                ]))),
         const SizedBox(height: 20),
         FutureBuilder<List<ItemSummaryModel>>(
             future: _discover,
@@ -372,6 +404,15 @@ class _HomeState extends State<HomeScreen> {
                                 errorBuilder: (_, error, stack) =>
                                     _itemPlaceholder(item))))),
             const SizedBox(height: 10),
+            if (item.description.startsWith('[DEMO]'))
+              const Padding(
+                  padding: EdgeInsets.only(bottom: 5),
+                  child: Text('DEMO İLAN',
+                      style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                          color: Color(0xff7954bd)))),
             Text(item.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

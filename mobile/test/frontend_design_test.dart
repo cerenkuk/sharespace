@@ -68,6 +68,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kiralamalarım'), findsOneWidget);
     expect(find.text('Gelen talepler'), findsOneWidget);
+    tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Yapay zekâ asistanı'));
+    await tester.tap(find.text('Yapay zekâ asistanı'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI İhtiyaç Asistanı'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

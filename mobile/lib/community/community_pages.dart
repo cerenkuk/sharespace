@@ -116,7 +116,12 @@ class _CommunityHomeState extends State<CommunityHome> {
     );
   }
 
-  Widget _link(IconData icon, String title, Widget page) => ListTile(
+  Widget _link(IconData icon, String title, Widget page) => Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: Color(0xffccc5eb))),
+      child: ListTile(
         leading: Icon(icon),
         title: Text(title),
         trailing: const Icon(Icons.chevron_right),
@@ -124,7 +129,7 @@ class _CommunityHomeState extends State<CommunityHome> {
             ? null
             : () => Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => page)),
-      );
+      ));
 
   Widget _notifications() => CommunityDataPage<List<Json>>(
         title: 'Bildirimler',
@@ -506,8 +511,28 @@ class _CommunityDataPageState<T> extends State<CommunityDataPage<T>> {
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
-                children:
-                    widget.content(context, snapshot.requireData, _refresh),
+                children: widget
+                    .content(context, snapshot.requireData, _refresh)
+                    .map((child) => Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 7, horizontal: 4),
+                          decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .87),
+                              borderRadius: BorderRadius.circular(22),
+                              border:
+                                  Border.all(color: const Color(0xffcec0e4)),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: const Color(0xff685486)
+                                        .withValues(alpha: .06),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 5))
+                              ]),
+                          child:
+                              Material(color: Colors.transparent, child: child),
+                        ))
+                    .toList(),
               ),
             );
           },

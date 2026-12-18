@@ -316,7 +316,9 @@ class _CommunityChatState extends State<CommunityChat> {
                                 color: row['senderId'] == widget.userId
                                     ? colors.primaryContainer
                                     : colors.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(20),
+                                border:
+                                    Border.all(color: const Color(0xffc7c1e5)),
                               ),
                               child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,

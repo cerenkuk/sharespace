@@ -10,6 +10,13 @@ ThemeData spaceTheme() {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: SpacePageTransitions(),
+      TargetPlatform.iOS: SpacePageTransitions(),
+      TargetPlatform.windows: SpacePageTransitions(),
+      TargetPlatform.macOS: SpacePageTransitions(),
+      TargetPlatform.linux: SpacePageTransitions(),
+    }),
     scaffoldBackgroundColor: Colors.transparent,
     fontFamily: 'sans-serif',
     textTheme: const TextTheme(
@@ -147,21 +154,21 @@ class _Aurora extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
-        Offset.zero & size, Paint()..color = const Color(0xfff2f3f8));
+        Offset.zero & size, Paint()..color = const Color(0xffe7e0f1));
     final t = motion.value * math.pi * 2;
     final blobs = [
       (
         Offset(size.width * (.15 + .25 * math.sin(t)), size.height * .15),
-        const Color(0xff9bbdff)
+        const Color(0xff7ca4ef)
       ),
       (
         Offset(size.width * (.85 + .15 * math.cos(t)),
             size.height * (.4 + .15 * math.sin(t))),
-        const Color(0xffc0a4ed)
+        const Color(0xffad81d9)
       ),
       (
         Offset(size.width * .25, size.height * (.88 + .08 * math.cos(t))),
-        const Color(0xffb5c2d6)
+        const Color(0xff9897ac)
       ),
     ];
     for (final blob in blobs) {
@@ -171,7 +178,7 @@ class _Aurora extends CustomPainter {
           radius,
           Paint()
             ..shader = RadialGradient(colors: [
-              blob.$2.withValues(alpha: .55),
+              blob.$2.withValues(alpha: .68),
               blob.$2.withValues(alpha: 0)
             ]).createShader(Rect.fromCircle(center: blob.$1, radius: radius)));
     }
@@ -270,4 +277,23 @@ class _PressableCardState extends State<PressableCard> {
               child: widget.child,
             )),
       );
+}
+
+// Keep the shared background visible from the first transition frame.
+class SpacePageTransitions extends PageTransitionsBuilder {
+  const SpacePageTransitions();
+  @override
+  Widget buildTransitions<T>(
+      PageRoute<T> route,
+      BuildContext context,
+      Animation<double> animation,
+      Animation<double> secondaryAnimation,
+      Widget child) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return SlideTransition(
+        position: Tween<Offset>(begin: const Offset(.035, 0), end: Offset.zero)
+            .animate(
+                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+        child: child);
+  }
 }
