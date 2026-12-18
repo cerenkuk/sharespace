@@ -4,11 +4,12 @@ ShareSpace; Flutter mobil istemcisi, ASP.NET Core API, PostgreSQL/EF Core veri k
 
 ## Entegrasyon branch'i
 
-`integration/sharespace` üzerinde kullanıcı girişi/profil, kullanıcıya bağlı ilanlar/arama ve gerçek taraf yetkileriyle rezervasyon–teslim–iade akışları birleştirilmiştir. `main` son kabul aşamasına kadar korunur.
+`integration/sharespace` üzerinde kullanıcı girişi/profil, kullanıcıya bağlı ilanlar/arama ve gerçek taraf yetkileriyle rezervasyon–teslim–iade ve güven/iletişim akışları birleştirilmiştir. `main` son kabul aşamasına kadar korunur.
 
 - [Kullanıcı ve profil entegrasyonu](docs/auth-profile-integration.md)
 - [İlan ve arama entegrasyonu](docs/items-search-integration.md)
 - [Güncel rezervasyon, QR ve fotoğraf entegrasyonu](docs/authenticated-rental-integration.md)
+- [Güven ve iletişim entegrasyonu](docs/community-integration.md)
 - [PostgreSQL kurulumu](docs/postgresql-setup.md)
 - [Mobil kurulum](mobile/README.md)
 
@@ -31,8 +32,8 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Gerçek cihaz adresi için bilgisayarın erişilebilir adresi kullanılmalıdır. Backend'in etkin dinleme portunu ve launch settings'i kontrol edin. Mevcut verili bir ortamda migration öncesi yedek ve eski demo kimliği/favori kayıtlarının uyumu doğrulanmalıdır. Canlı PostgreSQL ve fiziksel cihaz kabulü henüz tamamlanmamıştır. Güven/iletişim modülü sonraki entegrasyon aşamasıdır.
+Gerçek cihaz adresi için bilgisayarın erişilebilir adresi kullanılmalıdır. Backend'in etkin dinleme portunu ve launch settings'i kontrol edin. Mevcut verili bir ortamda migration öncesi yedek ve eski demo kimliği/favori kayıtlarının uyumu doğrulanmalıdır. Canlı PostgreSQL ve fiziksel cihaz kabulü henüz tamamlanmamıştır. Güven/iletişim modülü gerçek kullanıcı ve kiralamalarla bağlanmıştır; Firebase cihaz push teslimi ayrıca yapılandırılıp doğrulanmalıdır.
 
 ## English
 
-This integration branch combines JWT accounts/profiles, user-owned listings/search, and authenticated renter/owner reservation, photo evidence and QR delivery/return workflows. See the integration notes above for current routes, tests and remaining acceptance checks. Historical handoff documents describe earlier demo behavior. No integration changes have been merged into `main`.
+This integration branch combines JWT accounts/profiles, user-owned listings/search, authenticated renter/owner reservation, photo evidence and QR delivery/return workflows, and trust, reviews, messaging, notifications and moderation. See the integration notes above for current routes, tests and remaining acceptance checks. Historical handoff documents describe earlier demo behavior. No integration changes have been merged into `main`.

@@ -1,3 +1,4 @@
+using ShareSpace.Api.Community;
 using ShareSpace.Api.Items;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.Mail;
@@ -54,7 +55,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ClockSkew = TimeSpan.FromSeconds(30),
     };
 });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options => {
+    options.AddPolicy(CommunityIdentity.Policy, p => p.RequireAuthenticatedUser().RequireAssertion(c => c.User.UserId().HasValue));
+    options.AddPolicy(CommunityIdentity.AdminPolicy, p => p.RequireAuthenticatedUser().RequireRole("Admin"));
+});
+builder.Services.AddSignalR();
+builder.Services.AddScoped<CommunityDirectory>();
+builder.Services.AddScoped<CommunityDirectoryFilter>();
+builder.Services.AddScoped<CommunityPush>();
+builder.Services.AddScoped<CommunityEvents>();
+builder.Services.AddScoped<RentalReminderPublisher>();
+builder.Services.AddSingleton<CommunityFirebase>();
+builder.Services.AddOptions<TrustWeights>().BindConfiguration("Community:Trust").Validate(x => x.IsValid()).ValidateOnStart();
+builder.Services.AddHostedService<CommunityReminders>();
 
 
 var app = builder.Build();
@@ -80,6 +93,7 @@ app.UseAuthorization();
 app.MapAuthEndpoints();
 
 app.MapControllers();
+app.MapHub<CommunityHub>("/hubs/community");
 
 app.Run();
 

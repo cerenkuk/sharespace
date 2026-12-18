@@ -1,3 +1,4 @@
+using ShareSpace.Api.Community;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,7 @@ public sealed class OwnerReservationsController(ShareSpaceDbContext db, Reservat
         if (decision is not ("Approve" or "Reject")) return BadRequest();
         var r = await access.Participants(Actor).SingleOrDefaultAsync(x => x.Id == id && x.RenterId != Actor, ct);
         if (r is null) return NotFound();
-        if (decision == "Approve" && (!await db.Items.AnyAsync(i => i.Id == r.ItemId && i.IsActive, ct) ||
+        if (decision == "Approve" && (!await db.Items.AnyAsync(i => i.Id == r.ItemId && i.IsActive && !db.Set<ListingModeration>().Any(m => m.Id == i.Id), ct) ||
             await db.ItemAvailability.AnyAsync(x => x.ItemId == r.ItemId && x.IsBlocked && x.StartDate <= r.EndDate && r.StartDate <= x.EndDate, ct))) return Conflict();
         try { return Ok(await access.Response(await service.ChangeStatusAsync(id, decision == "Approve" ? ReservationAction.Approve : ReservationAction.Reject, ct), Actor, ct)); }
         catch (InvalidOperationException) { return Conflict(); }

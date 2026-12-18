@@ -1,3 +1,5 @@
+using ShareSpace.Api.Community;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using System.Net.Http.Headers;
@@ -31,7 +33,7 @@ public sealed class AuthFlowTests
                 s.RemoveAll<ShareSpaceDbContext>();
                 s.RemoveAll<DbContextOptions<ShareSpaceDbContext>>();
                 s.RemoveAll<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<ShareSpaceDbContext>>();
-                s.AddDbContext<ShareSpaceDbContext>(o => o.UseSqlite(connection));
+                s.AddDbContext<ShareSpaceDbContext>(o => o.UseSqlite(connection).ReplaceService<IModelCustomizer, SqliteCommunityModelCustomizer>());
                 customize?.Invoke(s);
             });
         }
@@ -81,3 +83,16 @@ public sealed class AuthFlowTests
     }
 }
 
+
+// The production model uses PostgreSQL timestamps. SQLite tests store ordered
+// community timestamps as UTC ticks so cursor/paging queries remain executable.
+public sealed class SqliteCommunityModelCustomizer(ModelCustomizerDependencies dependencies) : ModelCustomizer(dependencies)
+{
+    public override void Customize(ModelBuilder modelBuilder, DbContext context)
+    {
+        base.Customize(modelBuilder, context);
+        modelBuilder.Entity<Message>().Property(x => x.CreatedAt).HasConversion(x => x.UtcTicks, x => new DateTimeOffset(x, TimeSpan.Zero));
+        modelBuilder.Entity<Notification>().Property(x => x.CreatedAt).HasConversion(x => x.UtcTicks, x => new DateTimeOffset(x, TimeSpan.Zero));
+        modelBuilder.Entity<Complaint>().Property(x => x.CreatedAt).HasConversion(x => x.UtcTicks, x => new DateTimeOffset(x, TimeSpan.Zero));
+    }
+}

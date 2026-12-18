@@ -1,3 +1,4 @@
+using ShareSpace.Api.Community;
 using ShareSpace.Api.Items;
 using ShareSpace.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +51,7 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
         modelBuilder.Entity<PriceSuggestion>().Property(x => x.MinDailyPrice).HasPrecision(12, 2);
         modelBuilder.Entity<PriceSuggestion>().Property(x => x.MaxDailyPrice).HasPrecision(12, 2);
         CategoryCatalog.Configure(modelBuilder);
+        CommunityData.Configure(modelBuilder);
         var reservation = modelBuilder.Entity<Reservation>();
         reservation.ToTable("Reservations");
         reservation.HasKey(x => x.Id);

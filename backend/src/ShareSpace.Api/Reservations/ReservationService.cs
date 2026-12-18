@@ -1,6 +1,7 @@
+using ShareSpace.Api.Community;
 namespace ShareSpace.Api.Reservations;
 
-public sealed class ReservationService(IReservationRepository repository)
+public sealed class ReservationService(IReservationRepository repository, CommunityEvents? events = null)
 {
     public async Task<Reservation> CreateAsync(
         Guid itemId,
@@ -15,12 +16,14 @@ public sealed class ReservationService(IReservationRepository repository)
 
         var reservation = Reservation.Create(itemId, renterId, startDate, endDate, dailyPrice, deposit);
         await repository.AddAsync(reservation, cancellationToken);
+        if (events is not null) await events.StageRentalAsync(reservation, "reservationCreated", cancellationToken);
         try { await repository.SaveChangesAsync(cancellationToken); }
         catch (Microsoft.EntityFrameworkCore.DbUpdateException exception)
             when (exception.InnerException is Npgsql.PostgresException { SqlState: "23P01" })
         {
             throw new ReservationConflictException("The item is unavailable for the selected dates.");
         }
+        if (events is not null) await events.PublishAsync(CancellationToken.None);
         return reservation;
     }
 
@@ -40,7 +43,9 @@ public sealed class ReservationService(IReservationRepository repository)
             default: throw new ArgumentOutOfRangeException(nameof(action));
         }
 
+        if (events is not null) await events.StageRentalAsync(reservation, action switch { ReservationAction.Approve => "reservationApproved", ReservationAction.Reject => "reservationRejected", _ => "reservationCancelled" }, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
+        if (events is not null) await events.PublishAsync(CancellationToken.None);
         return reservation;
     }
 }

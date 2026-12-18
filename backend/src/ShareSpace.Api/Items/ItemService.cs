@@ -1,3 +1,4 @@
+using ShareSpace.Api.Community;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using ShareSpace.Api.Persistence;
@@ -53,6 +54,7 @@ public sealed class ItemService(
         if (item is null) return null;
 
         await ValidateItemAsync(req.CategoryId, req.Title, req.DailyPrice, req.DepositAmount, req.AgeInMonths, req.Latitude, req.Longitude, ct);
+        if (req.IsActive && await db.Set<ListingModeration>().AnyAsync(x => x.Id == id, ct)) throw new ArgumentException("Bu ilan yönetim tarafından yayından kaldırılmış.");
         item.CategoryId = req.CategoryId;
         item.Title = req.Title.Trim();
         item.Description = req.Description?.Trim() ?? string.Empty;
@@ -91,7 +93,7 @@ public sealed class ItemService(
             .Include(i => i.Availabilities)
             .FirstOrDefaultAsync(i => i.Id == id, ct);
 
-        if (item is null || (!item.IsActive && item.OwnerId != actorId)) return null;
+        if (item is null || ((!item.IsActive || await db.Set<ListingModeration>().AnyAsync(x => x.Id == item.Id, ct)) && item.OwnerId != actorId)) return null;
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var activeReservations = await db.Reservations
@@ -128,7 +130,7 @@ public sealed class ItemService(
             item.Title, item.Description, item.DailyPrice, item.DepositAmount,
             item.Condition, item.AgeInMonths, item.City, item.District,
             item.Latitude, item.Longitude, item.IsActive, item.CreatedAtUtc,
-            images, unavailable, item.IsActive && actorId.HasValue && item.OwnerId != actorId.Value);
+            images, unavailable, item.IsActive && actorId.HasValue && item.OwnerId != actorId.Value && !await db.Set<ListingModeration>().AnyAsync(x => x.Id == item.Id, ct));
     }
 
     public async Task<IReadOnlyList<ItemSummaryDto>> SearchItemsAsync(ItemSearchQuery q, CancellationToken ct = default, Guid? ownerId = null)
@@ -138,7 +140,7 @@ public sealed class ItemService(
             .AsNoTracking()
             .Include(i => i.Category)
             .Include(i => i.Images)
-            .Where(i => ownerId.HasValue ? i.OwnerId == ownerId.Value : i.IsActive);
+            .Where(i => ownerId.HasValue ? i.OwnerId == ownerId.Value : i.IsActive && !db.Set<ListingModeration>().Any(m => m.Id == i.Id));
 
         if (q.CategoryId.HasValue && q.CategoryId.Value != Guid.Empty)
             query = query.Where(i => i.CategoryId == q.CategoryId.Value);

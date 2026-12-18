@@ -1,0 +1,365 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import 'community_api.dart';
+import 'community_pages.dart';
+
+class ConversationPage extends StatelessWidget {
+  const ConversationPage({required this.api, required this.userId, super.key});
+  final CommunityApi api;
+  final String userId;
+
+  @override
+  Widget build(BuildContext context) =>
+      CommunityDataPage<(List<Json>, List<Json>)>(
+        title: 'Sohbetler',
+        load: () async =>
+            (await api.list('conversations'), await api.list('people')),
+        content: (context, data, refresh) => [
+          if (data.$1.isEmpty) const ListTile(title: Text('Henüz sohbet yok.')),
+          for (final row in data.$1)
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline),
+              title: Text(row['peerName'] as String),
+              subtitle: Text(
+                  (row['lastMessage'] as Json?)?['body'] as String? ??
+                      'Henüz mesaj yok',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              onTap: () => _open(context, row['id'] as String,
+                  row['peerName'] as String, refresh),
+            ),
+          if (data.$2.isNotEmpty)
+            const Padding(
+                padding: EdgeInsets.all(12), child: Text('Yeni sohbet başlat')),
+          for (final user in data.$2)
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: Text(user['name'] as String),
+              onTap: () => communityAction(context, () async {
+                final row = await api.request('conversations',
+                    method: 'POST', body: {'peerId': user['id']}) as Json;
+                if (context.mounted) {
+                  await _open(context, row['id'] as String,
+                      user['name'] as String, refresh);
+                }
+              }),
+            ),
+        ],
+      );
+
+  Future<void> _open(BuildContext context, String id, String name,
+      VoidCallback refresh) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) =>
+            CommunityChat(api: api, id: id, name: name, userId: userId)));
+    if (context.mounted) refresh();
+  }
+}
+
+class CommunityChat extends StatefulWidget {
+  const CommunityChat(
+      {required this.api,
+      required this.id,
+      required this.name,
+      required this.userId,
+      super.key});
+  final CommunityApi api;
+  final String id;
+  final String name;
+  final String userId;
+
+  @override
+  State<CommunityChat> createState() => _CommunityChatState();
+}
+
+class _CommunityChatState extends State<CommunityChat> {
+  final _text = TextEditingController();
+  final _messages = <String, Json>{};
+  WebSocket? _socket;
+  Timer? _retry;
+  bool _live = false;
+  bool _connecting = false;
+  bool _loading = true;
+  bool _olderLoading = false;
+  bool _hasOlder = false;
+  bool _sending = false;
+  String? _draftId;
+  String? _submittedBody;
+  String? _error;
+  String? _historyError;
+  Json? _oldestPageMessage;
+
+  String get _path => 'conversations/${widget.id}/messages';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadRecent());
+    unawaited(_connect());
+  }
+
+  void _merge(Iterable<Json> items) {
+    for (final item in items) {
+      _messages[item['id'] as String] = item;
+    }
+  }
+
+  Future<void> _loadRecent() async {
+    try {
+      final rows = await widget.api.list(_path);
+      if (!mounted) return;
+      setState(() {
+        _merge(rows);
+        if (_oldestPageMessage == null && rows.isNotEmpty) {
+          _oldestPageMessage = rows.first;
+          _hasOlder = rows.length == 50;
+        }
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = communityError(error);
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadEarlier() async {
+    final cursor = _oldestPageMessage;
+    if (cursor == null || _olderLoading) return;
+    setState(() {
+      _olderLoading = true;
+      _historyError = null;
+    });
+    try {
+      final query = Uri(queryParameters: {
+        'before': '${cursor['createdAt']}',
+        'beforeId': '${cursor['id']}'
+      });
+      final rows = await widget.api.list('$_path?${query.query}');
+      if (!mounted) return;
+      setState(() {
+        _merge(rows);
+        if (rows.isNotEmpty) _oldestPageMessage = rows.first;
+        _hasOlder = rows.length == 50;
+        _olderLoading = false;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _historyError = communityError(error);
+          _olderLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _connect() async {
+    if (_connecting || !mounted) return;
+    _connecting = true;
+    Timer? heartbeat;
+    try {
+      final socket = await widget.api.connect();
+      if (!mounted) {
+        await socket.close();
+        return;
+      }
+      _socket = socket;
+      socket.pingInterval = const Duration(seconds: 15);
+      socket.add('{"protocol":"json","version":1}\x1e');
+      heartbeat = Timer.periodic(const Duration(seconds: 10), (_) {
+        if (socket.readyState == WebSocket.open) socket.add('{"type":6}\x1e');
+      });
+      var handshake = false;
+      await for (final frame in socket) {
+        if (!mounted) break;
+        for (final part in (frame as String)
+            .split('\x1e')
+            .where((line) => line.isNotEmpty)) {
+          final event = jsonDecode(part) as Json;
+          if (!handshake) {
+            if (event.containsKey('error')) {
+              throw const CommunityException('Canlı bağlantı kurulamadı.');
+            }
+            handshake = true;
+            setState(() => _live = true);
+            unawaited(_loadRecent());
+          } else if (event['type'] == 7) {
+            await socket.close();
+            break;
+          } else if (event['target'] == 'MessageAdded') {
+            final message = (event['arguments'] as List).first as Json;
+            if (message['conversationId'] == widget.id) {
+              setState(() => _merge([message]));
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // REST remains available while the live connection reconnects.
+    } finally {
+      heartbeat?.cancel();
+      await _socket?.close();
+      _socket = null;
+      _connecting = false;
+      if (mounted) {
+        setState(() => _live = false);
+        _retry = Timer(const Duration(seconds: 5), _connect);
+      }
+    }
+  }
+
+  String _newMessageId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex =
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+        '${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> _send() async {
+    final body = _text.text.trim();
+    if (body.isEmpty || _sending) return;
+    if (_submittedBody != body) {
+      _submittedBody = body;
+      _draftId = _newMessageId();
+    }
+    setState(() => _sending = true);
+    try {
+      final row = await widget.api.request(_path,
+          method: 'POST', body: {'body': body, 'messageId': _draftId}) as Json;
+      if (!mounted) return;
+      _draftId = null;
+      _submittedBody = null;
+      _text.clear();
+      setState(() => _merge([row]));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(communityError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    _socket?.close();
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _messages.values.toList()
+      ..sort((a, b) {
+        final date = DateTime.parse(b['createdAt'] as String)
+            .compareTo(DateTime.parse(a['createdAt'] as String));
+        return date == 0
+            ? (b['id'] as String).compareTo(a['id'] as String)
+            : date;
+      });
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.name), actions: [
+        IconButton(
+            tooltip: 'Mesajları yenile',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadRecent),
+      ]),
+      body: SafeArea(
+          child: Column(children: [
+        if (!_live)
+          const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text('Canlı bağlantı bekleniyor…')),
+        if (_error != null)
+          TextButton(onPressed: _loadRecent, child: Text('$_error · Yenile')),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : rows.isEmpty
+                  ? Center(
+                      child: Text(_error == null
+                          ? 'İlk mesajınızı yazın.'
+                          : 'Mesajlar yüklenemedi.'))
+                  : ListView(
+                      reverse: true,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      children: [
+                        for (final row in rows)
+                          Align(
+                            alignment: row['senderId'] == widget.userId
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              padding: const EdgeInsets.all(12),
+                              constraints: BoxConstraints(
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width * 0.8),
+                              decoration: BoxDecoration(
+                                color: row['senderId'] == widget.userId
+                                    ? colors.primaryContainer
+                                    : colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(row['body'] as String),
+                                    Text(
+                                        communityDate(
+                                            context, row['createdAt']),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall),
+                                  ]),
+                            ),
+                          ),
+                        if (_historyError != null) Text(_historyError!),
+                        if (_hasOlder)
+                          TextButton(
+                              onPressed: _olderLoading ? null : _loadEarlier,
+                              child: Text(_olderLoading
+                                  ? 'Yükleniyor…'
+                                  : 'Önceki mesajları yükle')),
+                      ],
+                    ),
+        ),
+        Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              Expanded(
+                  child: TextField(
+                      controller: _text,
+                      enabled: !_sending,
+                      maxLength: 2000,
+                      maxLines: 3,
+                      minLines: 1,
+                      decoration: const InputDecoration(
+                          hintText: 'Mesaj yazın', counterText: ''))),
+              IconButton.filled(
+                  tooltip: 'Gönder',
+                  onPressed: _sending ? null : _send,
+                  icon: const Icon(Icons.send)),
+            ])),
+      ])),
+    );
+  }
+}

@@ -1,3 +1,4 @@
+using ShareSpace.Api.Community;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,7 @@ public sealed class ReservationsController(ReservationService service, ShareSpac
     [HttpPost]
     public async Task<ActionResult<ReservationResponse>> Create(CreateReservationRequest request, CancellationToken ct)
     {
-        var item = await db.Items.AsNoTracking().SingleOrDefaultAsync(i => i.Id == request.ItemId && i.IsActive, ct);
+        var item = await db.Items.AsNoTracking().SingleOrDefaultAsync(i => i.Id == request.ItemId && i.IsActive && !db.Set<ListingModeration>().Any(m => m.Id == i.Id), ct);
         if (item is null) return NotFound();
         if (item.OwnerId == Actor) return BadRequest(new { message = "Kendi ilanınızı kiralayamazsınız." });
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);

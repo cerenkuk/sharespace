@@ -1,3 +1,4 @@
+import '../community/community_pages.dart';
 import '../item_api.dart';
 import '../item_explore_page.dart';
 import '../my_items_page.dart';
@@ -115,6 +116,11 @@ class _HomeState extends State<HomeScreen> {
             'Kullanıcı ilanlarım',
             'İlanlarını ve durumlarını takip et',
             () => open(MyItemsPage(api: items))),
+        _tile(
+            Icons.forum_outlined,
+            'Güven ve iletişim',
+            'Mesajlar, değerlendirmeler ve bildirimler',
+            () => open(CommunityEntry(session: widget.api))),
         _tile(Icons.add_circle_outline, 'İlan ekle', 'Eşyanı kiralamaya sun',
             () => open(CreateItemPage(api: items))),
         _tile(Icons.search, 'İhtiyaca göre ara', 'Aradığın eşyayı tarif et',

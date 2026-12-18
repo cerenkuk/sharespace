@@ -1,3 +1,4 @@
+using ShareSpace.Api.Community;
 using Microsoft.EntityFrameworkCore;
 using ShareSpace.Api.Persistence;
 using ShareSpace.Api.Reservations;
@@ -6,7 +7,7 @@ namespace ShareSpace.Api.Rentals;
 
 // Invoked by the authenticated integration layer. Actor identity must come from
 // verified claims, never from an untrusted request body.
-public sealed class RentalVerificationService(ShareSpaceDbContext database, TimeProvider clock)
+public sealed class RentalVerificationService(ShareSpaceDbContext database, TimeProvider clock, CommunityEvents? events = null)
 {
     public async Task<(Guid Id, string Token)> IssueAsync(Guid reservationId, Guid actorId,
         VerificationPurpose purpose, CancellationToken cancellationToken = default)
@@ -47,7 +48,9 @@ public sealed class RentalVerificationService(ShareSpaceDbContext database, Time
             rental.CompletedAtUtc = now;
             database.ReturnRecords.Add(new ReturnRecord { ReservationId = reservation.Id, VerificationId = qr.Id, VerifiedAtUtc = now });
         }
+        if (events is not null) await events.StageRentalAsync(reservation, purpose == VerificationPurpose.Delivery ? "deliveryVerified" : "returnVerified", cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        if (events is not null) await events.PublishAsync(CancellationToken.None);
     }
 }
