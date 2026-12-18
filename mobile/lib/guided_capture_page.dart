@@ -102,7 +102,63 @@ class _GuidedCapturePageState extends State<GuidedCapturePage>
               await compute(referencePhotoAspect, response.bodyBytes);
           if (!mounted || epoch != _epoch) return;
           _reference = response.bodyBytes;
-          _a…1905 tokens truncated…rence = value)),
+          _aspect = aspect;
+        } finally { client.close(); _referenceClient = null; }
+        referenceStage = false;
+      }
+      camera = widget.cameraFactory != null ? await widget.cameraFactory!() :
+          CameraController((await availableCameras()).firstWhere((c) => c.lensDirection == CameraLensDirection.back), ResolutionPreset.high, enableAudio: false);
+      await camera.initialize();
+      await camera.lockCaptureOrientation(_orientation);
+      if (!mounted || epoch != _epoch) { await camera.dispose(); return; }
+      _camera = camera;
+    } catch (error) {
+      await camera?.dispose();
+      if (mounted && epoch == _epoch) {
+        _error = referenceStage ? 'Teslim fotoğrafı yüklenemedi.' :
+            error is CameraException && error.code.contains('AccessDenied') ? 'Kamera izni gerekli.' : 'Kamera açılamadı.';
+      }
+    } finally {
+      if (mounted && epoch == _epoch) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _capture() async {
+    if (_busy || _camera == null) return;
+    setState(() => _busy = true);
+    try {
+      final photo = await _camera!.takePicture();
+      final bytes = await compute(prepareGuidedPhoto, <String, Object>{'bytes': await photo.readAsBytes(), 'aspect': _aspect});
+      final output = File('${photo.path}.guided.jpg');
+      await output.writeAsBytes(bytes);
+      if (mounted) setState(() => _captured = output.path);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Fotoğraf çekilemedi. Yeniden deneyin.');
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  Future<void> _focus() async {
+    try { await _camera?.setFocusMode(FocusMode.auto); }
+    catch (_) { if (mounted) setState(() => _note = 'Otomatik netleştirme kullanılamıyor.'); }
+  }
+  void _retake() => setState(() => _captured = null);
+
+  Widget _frame() => Center(child: AspectRatio(aspectRatio: _aspect,
+    child: ClipRect(child: Stack(fit: StackFit.expand, children: [
+      if (_captured != null) Image.file(File(_captured!), fit: BoxFit.cover)
+      else if (_camera != null) FittedBox(fit: BoxFit.cover, child: SizedBox(
+        width: _camera!.value.previewSize!.height,
+        height: _camera!.value.previewSize!.width,
+        child: CameraPreview(_camera!))),
+      if (_captured == null && _reference != null && _showReference)
+        IgnorePointer(child: Opacity(opacity: _opacity, child: Image.memory(_reference!, fit: BoxFit.cover))),
+    ]))));
+
+  Widget _controls() => Padding(padding: const EdgeInsets.all(16), child: Column(
+    mainAxisSize: MainAxisSize.min, children: [
+      if (_returnPhoto) ...[
+        SwitchListTile(title: const Text('Teslim fotoğrafını göster'), value: _showReference,
+          onChanged: _busy ? null : (value) => setState(() => _showReference = value)),
               if (_showReference)
                 Row(children: [
                   const Icon(Icons.opacity, size: 20),

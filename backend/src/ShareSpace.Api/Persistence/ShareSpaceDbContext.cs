@@ -1,3 +1,4 @@
+using ShareSpace.Api.Models;
 using Microsoft.EntityFrameworkCore;
 using ShareSpace.Api.Reservations;
 
@@ -5,6 +6,12 @@ namespace ShareSpace.Api.Persistence;
 
 public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> options) : DbContext(options)
 {
+    public DbSet<User> Users => Set<User>();
+    public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<Favorite> Favorites => Set<Favorite>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ShareSpace.Api.Rentals.RentalEvidence> RentalEvidence => Set<ShareSpace.Api.Rentals.RentalEvidence>();
     public DbSet<ShareSpace.Api.Rentals.DamageReport> DamageReports => Set<ShareSpace.Api.Rentals.DamageReport>();
@@ -15,6 +22,14 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<User>().HasIndex(x => x.Email).IsUnique();
+        modelBuilder.Entity<UserProfile>().HasKey(x => x.UserId);
+        modelBuilder.Entity<User>().HasOne(x => x.Profile).WithOne(x => x.User).HasForeignKey<UserProfile>(x => x.UserId);
+        modelBuilder.Entity<UserRole>().HasKey(x => new { x.UserId, x.Role });
+        modelBuilder.Entity<Favorite>().HasIndex(x => new { x.UserId, x.ItemId }).IsUnique();
+        modelBuilder.Entity<PasswordResetToken>().HasIndex(x => x.TokenHash).IsUnique();
+        modelBuilder.Entity<PasswordResetToken>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
+
         var reservation = modelBuilder.Entity<Reservation>();
         reservation.ToTable("Reservations");
         reservation.HasKey(x => x.Id);

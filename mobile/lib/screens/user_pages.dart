@@ -1,0 +1,378 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../services/api_client.dart';
+
+class CategoriesScreen extends StatelessWidget {
+  const CategoriesScreen({super.key});
+
+  static const categories = <({IconData icon, String title, String subtitle})>[
+    (
+      icon: Icons.camera_alt_outlined,
+      title: 'Elektronik',
+      subtitle: 'Kamera, bilgisayar ve aksesuarlar'
+    ),
+    (
+      icon: Icons.chair_outlined,
+      title: 'Ev ve yaşam',
+      subtitle: 'Mobilya ve ev eşyaları'
+    ),
+    (
+      icon: Icons.sports_basketball_outlined,
+      title: 'Spor',
+      subtitle: 'Spor ve kamp ekipmanları'
+    ),
+    (
+      icon: Icons.construction_outlined,
+      title: 'Araç ve gereç',
+      subtitle: 'Aletler ve günlük kullanım eşyaları'
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kategorileri keşfet')),
+      body: ListView.separated(
+        padding: const EdgeInsets.all(20),
+        itemCount: categories.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (_, index) {
+          final category = categories[index];
+          return Card(
+            child: ListTile(
+              leading: Icon(category.icon),
+              title: Text(category.title),
+              subtitle: Text(category.subtitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text(
+                          '${category.title} ilanları yakında listelenecek.')),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class UserListingsScreen extends StatelessWidget {
+  const UserListingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kullanıcı ilanlarım')),
+      body: const _EmptyState(
+        icon: Icons.list_alt_outlined,
+        title: 'Henüz ilanınız yok',
+        message:
+            'İlan yönetimi ve ilan oluşturma ekranı, ilan modülünün API bağlantısı tamamlandığında burada gösterilecek.',
+      ),
+    );
+  }
+}
+
+class RentalHistoryScreen extends StatefulWidget {
+  const RentalHistoryScreen({super.key, required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<RentalHistoryScreen> createState() => _RentalHistoryScreenState();
+}
+
+class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
+  late Future<List<dynamic>> historyFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    historyFuture = widget.api.rentalHistory();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kiralama geçmişi')),
+      body: FutureBuilder<List<dynamic>>(
+        future: historyFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return _EmptyState(
+              icon: Icons.error_outline,
+              title: 'Geçmiş yüklenemedi',
+              message:
+                  snapshot.error.toString().replaceFirst('Exception: ', ''),
+            );
+          }
+          final items = snapshot.data ?? const [];
+          if (items.isEmpty) {
+            return const _EmptyState(
+              icon: Icons.history,
+              title: 'Kiralama geçmişi boş',
+              message: 'Tamamlanan kiralamalarınız burada görünecek.',
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(20),
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (_, index) {
+              final item = items[index] as Map<String, dynamic>;
+              return Card(
+                child: ListTile(
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: Text(item['itemTitle']?.toString() ?? 'İlan'),
+                  subtitle: Text(
+                      '${item['startDate'] ?? '-'} - ${item['endDate'] ?? '-'}'),
+                  trailing: Text(item['status']?.toString() ?? ''),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key, required this.api, required this.onLogout});
+
+  final ApiClient api;
+  final VoidCallback onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ayarlar')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('Profili düzenle'),
+              subtitle:
+                  const Text('Ad, telefon ve biyografi bilgilerini güncelle'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => ProfileEditScreen(api: api)),
+              ),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Çıkış yap'),
+              onTap: () async {
+                await api.clearSession();
+                if (context.mounted) onLogout();
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ProfileEditScreen extends StatefulWidget {
+  const ProfileEditScreen({super.key, required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<ProfileEditScreen> createState() => _ProfileEditScreenState();
+}
+
+class _ProfileEditScreenState extends State<ProfileEditScreen> {
+  final nameController = TextEditingController();
+  final phoneController = TextEditingController();
+  final bioController = TextEditingController();
+  bool loading = true;
+  bool saving = false;
+  bool photoBusy = false;
+  String? photoUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final profile = await widget.api.me();
+      nameController.text = profile.fullName;
+      phoneController.text = profile.phone ?? '';
+      bioController.text = profile.bio ?? '';
+      photoUrl = profile.photoUrl;
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    final picked = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, imageQuality: 85);
+    if (picked == null) return;
+    setState(() => photoBusy = true);
+    try {
+      photoUrl = await widget.api.uploadProfilePhoto(File(picked.path));
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => photoBusy = false);
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    setState(() => photoBusy = true);
+    try {
+      await widget.api.removeProfilePhoto();
+      if (mounted) setState(() => photoUrl = null);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => photoBusy = false);
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => saving = true);
+    try {
+      await widget.api.updateProfile(
+        fullName: nameController.text.trim(),
+        phone: phoneController.text.trim(),
+        bio: bioController.text.trim(),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Profil güncellendi.')));
+        Navigator.pop(context);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    phoneController.dispose();
+    bioController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Profili düzenle')),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Center(
+                  child: CircleAvatar(
+                    radius: 48,
+                    backgroundImage: photoUrl == null
+                        ? null
+                        : NetworkImage(widget.api.resolvePhotoUrl(photoUrl)),
+                    child: photoUrl == null
+                        ? const Icon(Icons.person, size: 48)
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton.icon(
+                        onPressed: photoBusy ? null : _pickPhoto,
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Fotoğraf seç')),
+                    if (photoUrl != null)
+                      TextButton.icon(
+                          onPressed: photoBusy ? null : _removePhoto,
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Kaldır')),
+                  ],
+                ),
+                TextField(
+                    controller: nameController,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Ad soyad')),
+                const SizedBox(height: 12),
+                TextField(
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'Telefon')),
+                const SizedBox(height: 12),
+                TextField(
+                    controller: bioController,
+                    maxLines: 3,
+                    decoration: const InputDecoration(labelText: 'Biyografi')),
+                const SizedBox(height: 20),
+                FilledButton(
+                    onPressed: saving ? null : _save,
+                    child: Text(saving ? 'Kaydediliyor...' : 'Kaydet')),
+              ],
+            ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState(
+      {required this.icon, required this.title, required this.message});
+
+  final IconData icon;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 60, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: 16),
+            Text(title,
+                style: Theme.of(context).textTheme.titleLarge,
+                textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(message, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+}
