@@ -26,6 +26,7 @@ class _CreateItemPageState extends State<CreateItemPage> {
       TextEditingController(text: 'Yakutiye');
 
   List<CategoryModel> _categories = [];
+  String? _categoryError;
   String? _selectedCategoryId;
   String _condition = 'Çok İyi';
   List<XFile> _pickedImages = [];
@@ -41,6 +42,7 @@ class _CreateItemPageState extends State<CreateItemPage> {
   }
 
   Future<void> _loadCategories() async {
+    setState(() => _categoryError = null);
     try {
       final cats = await _api.getCategories();
       if (!mounted) return;
@@ -48,7 +50,12 @@ class _CreateItemPageState extends State<CreateItemPage> {
         _categories = cats;
         if (cats.isNotEmpty) _selectedCategoryId = cats.first.id;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        setState(() => _categoryError =
+            'Kategoriler yüklenemedi. İnternet ve sunucu bağlantısını kontrol et.');
+      }
+    }
   }
 
   Future<void> _pickImages() async {
@@ -160,12 +167,26 @@ class _CreateItemPageState extends State<CreateItemPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_categoryError != null)
+            Card(
+                child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(children: [
+                      Text(_categoryError!),
+                      TextButton(
+                          onPressed: _loadCategories,
+                          child: const Text('Yeniden dene'))
+                    ]))),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _selectedCategoryId,
             decoration: const InputDecoration(
                 labelText: 'Kategori', border: OutlineInputBorder()),
             items: _categories
-                .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
+                .map((c) => DropdownMenuItem(
+                    value: c.id,
+                    child: Text(c.name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)))
                 .toList(),
             onChanged: (v) => setState(() => _selectedCategoryId = v),
           ),
@@ -173,7 +194,8 @@ class _CreateItemPageState extends State<CreateItemPage> {
           TextField(
             controller: _titleCtrl,
             decoration: const InputDecoration(
-              labelText: 'Eşya Başlığı (ör. 4 Kişilik Su Geçirmez Kamp Çadırı)',
+              labelText: 'Eşya başlığı',
+              hintText: 'Örn. 4 kişilik kamp çadırı',
               border: OutlineInputBorder(),
             ),
           ),
@@ -182,7 +204,7 @@ class _CreateItemPageState extends State<CreateItemPage> {
             controller: _descCtrl,
             maxLines: 3,
             decoration: const InputDecoration(
-              labelText: 'Açıklama ve Teslimat Notları',
+              labelText: 'Açıklama',
               border: OutlineInputBorder(),
             ),
           ),
@@ -191,6 +213,7 @@ class _CreateItemPageState extends State<CreateItemPage> {
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _condition,
                   decoration: const InputDecoration(
                       labelText: 'Kondisyon', border: OutlineInputBorder()),
@@ -206,35 +229,26 @@ class _CreateItemPageState extends State<CreateItemPage> {
                   controller: _ageCtrl,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                      labelText: 'Kullanım Süresi (Ay)',
-                      border: OutlineInputBorder()),
+                      labelText: 'Kullanım (ay)', border: OutlineInputBorder()),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _priceCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'Günlük Ücret (₺)',
-                      border: OutlineInputBorder()),
-                ),
-              ),
-              const SizedBox(width: 10),
-              FilledButton.tonalIcon(
-                onPressed: _suggesting ? null : _getPriceSuggestion,
-                icon: _suggesting
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.auto_graph),
-                label: const Text('Akıllı Fiyat Öner'),
-              ),
-            ],
+          TextField(
+            controller: _priceCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Günlük ücret (₺)'),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed: _suggesting ? null : _getPriceSuggestion,
+            icon: _suggesting
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.auto_awesome_rounded),
+            label: const Text('Akıllı fiyat önerisi al'),
           ),
           if (_suggestion != null) ...[
             const SizedBox(height: 10),

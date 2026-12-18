@@ -7,6 +7,11 @@ import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_profile.dart';
 
+class SessionExpiredException implements Exception {
+  @override
+  String toString() => 'Oturum süresi dolmuş.';
+}
+
 class ApiClient {
   ApiClient({String? baseUrl})
       : baseUrl = baseUrl ??
@@ -102,9 +107,13 @@ class ApiClient {
   }
 
   Future<UserProfile> me() async {
-    final r = await http.get(Uri.parse('$baseUrl/me'),
-        headers: await authorizationHeaders());
-    if (r.statusCode != 200) throw Exception('Oturum süresi dolmuş.');
+    final r = await http
+        .get(Uri.parse('$baseUrl/me'), headers: await authorizationHeaders())
+        .timeout(const Duration(seconds: 8));
+    if (r.statusCode == 401 || r.statusCode == 403) {
+      throw SessionExpiredException();
+    }
+    if (r.statusCode != 200) throw Exception('Sunucuya şu anda ulaşılamıyor.');
     return UserProfile.fromJson(jsonDecode(r.body));
   }
 

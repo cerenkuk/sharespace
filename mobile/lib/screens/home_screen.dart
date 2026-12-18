@@ -136,56 +136,71 @@ class _HomeState extends State<HomeScreen> {
   void _explore() => open(ItemExplorePage(api: items));
 
   Widget _drawer() => Drawer(
+      child: Container(
+          decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                Color(0xffa9c9fa),
+                Color(0xffcec0ef),
+                Color(0xffb9bed3)
+              ])),
           child: SafeArea(
               child: ListView(padding: const EdgeInsets.all(16), children: [
-        const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('ShareSpace',
-                style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: spaceInk))),
-        Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-            child: Text(profile?.fullName ?? 'Paylaşmaya hoş geldin')),
-        _menu(Icons.home_outlined, 'Ana sayfa', () => setState(() => tab = 0)),
-        _menu(Icons.category_outlined, 'Kategorileri keşfet', _explore),
-        _menu(
-            Icons.favorite_border, 'Favoriler', () => setState(() => tab = 1)),
-        _menu(Icons.auto_awesome_outlined, 'İhtiyaca göre ara',
-            () => open(AiAssistantPage(api: items))),
-        const Divider(height: 28),
-        _menu(
-            Icons.receipt_long_outlined,
-            'Kiralamalarım',
-            () => open(ReservationListPage(
-                api: ReservationApi(
-                    baseUrl: widget.api.serverBaseUrl, session: widget.api)))),
-        _menu(
-            Icons.inbox_outlined,
-            'Gelen talepler',
-            () => open(IncomingRequestsPage(
-                api: ReservationApi(
-                    baseUrl: widget.api.serverBaseUrl, session: widget.api)))),
-        _menu(Icons.grid_view_rounded, 'Kullanıcı ilanlarım',
-            () => open(MyItemsPage(api: items))),
-        _menu(Icons.add_circle_outline, 'İlan ekle',
-            () => open(CreateItemPage(api: items))),
-        _menu(Icons.forum_outlined, 'Güven ve iletişim',
-            () => open(CommunityEntry(session: widget.api))),
-        _menu(Icons.history, 'Kiralama geçmişi',
-            () => open(RentalHistoryScreen(api: widget.api))),
-        const Divider(height: 28),
-        _menu(
-            Icons.settings_outlined,
-            'Ayarlar',
-            () => open(
-                SettingsScreen(api: widget.api, onLogout: widget.onLogout))),
-      ])));
+            const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('ShareSpace',
+                    style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: spaceInk))),
+            Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                child: Text(profile?.fullName ?? 'Paylaşmaya hoş geldin')),
+            _menu(Icons.home_outlined, 'Ana sayfa',
+                () => setState(() => tab = 0)),
+            _menu(Icons.category_outlined, 'Kategorileri keşfet', _explore),
+            _menu(Icons.favorite_border, 'Favoriler',
+                () => setState(() => tab = 1)),
+            _menu(Icons.auto_awesome_outlined, 'İhtiyaca göre ara',
+                () => open(AiAssistantPage(api: items))),
+            const Divider(height: 28),
+            _menu(
+                Icons.receipt_long_outlined,
+                'Kiralamalarım',
+                () => open(ReservationListPage(
+                    api: ReservationApi(
+                        baseUrl: widget.api.serverBaseUrl,
+                        session: widget.api)))),
+            _menu(
+                Icons.inbox_outlined,
+                'Gelen talepler',
+                () => open(IncomingRequestsPage(
+                    api: ReservationApi(
+                        baseUrl: widget.api.serverBaseUrl,
+                        session: widget.api)))),
+            _menu(Icons.grid_view_rounded, 'Kullanıcı ilanlarım',
+                () => open(MyItemsPage(api: items))),
+            _menu(Icons.add_circle_outline, 'İlan ekle',
+                () => open(CreateItemPage(api: items))),
+            _menu(Icons.forum_outlined, 'Güven ve iletişim',
+                () => open(CommunityEntry(session: widget.api))),
+            _menu(Icons.history, 'Kiralama geçmişi',
+                () => open(RentalHistoryScreen(api: widget.api))),
+            const Divider(height: 28),
+            _menu(
+                Icons.settings_outlined,
+                'Ayarlar',
+                () => open(SettingsScreen(
+                    api: widget.api, onLogout: widget.onLogout))),
+          ]))));
 
   Widget _menu(IconData icon, String title, VoidCallback action) => ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        leading: Icon(icon, color: spaceBlue),
+        tileColor: Colors.white.withValues(alpha: .48),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+        leading: Icon(icon, color: const Color(0xff3f5ba9)),
         title: Text(title),
         onTap: () {
           Navigator.pop(context);
@@ -200,6 +215,37 @@ class _HomeState extends State<HomeScreen> {
         const SizedBox(height: 4),
         Text('Paylaş, keşfet, birlikte kullan.',
             style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 14),
+        PressableCard(
+            color: const Color(0xffeee7fc),
+            onTap: () => open(AiAssistantPage(api: items)),
+            child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(children: [
+                  Container(
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                          color: const Color(0xff7954bd),
+                          borderRadius: BorderRadius.circular(18)),
+                      child: const Icon(Icons.auto_awesome_rounded,
+                          color: Colors.white, size: 27)),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text('Yapay zekâ asistanı',
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: spaceInk)),
+                        SizedBox(height: 5),
+                        Text('İhtiyacını anlat, uygun eşyaları bulalım.',
+                            style: TextStyle(fontSize: 12, height: 1.5)),
+                      ])),
+                  const Icon(Icons.arrow_outward_rounded,
+                      color: Color(0xff7954bd), size: 21),
+                ]))),
         const SizedBox(height: 16),
         TextField(
             onChanged: (value) => setState(() => _keyword = value),
@@ -257,37 +303,6 @@ class _HomeState extends State<HomeScreen> {
                         size: 48, color: Color(0xffe5e7ff))),
               ]),
             )),
-        const SizedBox(height: 14),
-        PressableCard(
-            color: const Color(0xffeee7fc),
-            onTap: () => open(AiAssistantPage(api: items)),
-            child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Row(children: [
-                  Container(
-                      padding: const EdgeInsets.all(13),
-                      decoration: BoxDecoration(
-                          color: const Color(0xff7954bd),
-                          borderRadius: BorderRadius.circular(18)),
-                      child: const Icon(Icons.auto_awesome_rounded,
-                          color: Colors.white, size: 27)),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text('Yapay zekâ asistanı',
-                            style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: spaceInk)),
-                        SizedBox(height: 5),
-                        Text('İhtiyacını anlat, uygun eşyaları bulalım.',
-                            style: TextStyle(fontSize: 12, height: 1.5)),
-                      ])),
-                  const Icon(Icons.arrow_outward_rounded,
-                      color: Color(0xff7954bd), size: 21),
-                ]))),
         const SizedBox(height: 20),
         FutureBuilder<List<ItemSummaryModel>>(
             future: _discover,

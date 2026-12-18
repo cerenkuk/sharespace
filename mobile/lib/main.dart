@@ -10,7 +10,8 @@ import 'services/api_client.dart';
 void main() => runApp(const ShareSpaceApp());
 
 class ShareSpaceApp extends StatefulWidget {
-  const ShareSpaceApp({this.animateBackground = true, super.key});
+  const ShareSpaceApp({this.animateBackground = true, this.session, super.key});
+  final ApiClient? session;
   final bool animateBackground;
 
   @override
@@ -20,7 +21,7 @@ class ShareSpaceApp extends StatefulWidget {
 enum _AppPage { loading, welcome, auth, home }
 
 class _ShareSpaceAppState extends State<ShareSpaceApp> {
-  final api = ApiClient();
+  late final api = widget.session ?? ApiClient();
   _AppPage page = _AppPage.loading;
 
   @override
@@ -36,8 +37,12 @@ class _ShareSpaceAppState extends State<ShareSpaceApp> {
         await api.me();
         if (mounted) setState(() => page = _AppPage.home);
         return;
-      } catch (_) {
+      } on SessionExpiredException {
         await api.clearSession();
+      } catch (_) {
+        // An unavailable backend must not sign the user out.
+        if (mounted) setState(() => page = _AppPage.home);
+        return;
       }
     }
     if (mounted) setState(() => page = _AppPage.welcome);

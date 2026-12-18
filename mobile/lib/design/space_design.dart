@@ -140,12 +140,24 @@ class _SpaceBackgroundState extends State<SpaceBackground>
   }
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
+  Widget build(BuildContext context) => _SpaceMotion(
+      motion: _motion,
+      child: Stack(children: [
         Positioned.fill(
             child:
                 RepaintBoundary(child: CustomPaint(painter: _Aurora(_motion)))),
         widget.child,
-      ]);
+      ]));
+}
+
+class _SpaceMotion extends InheritedWidget {
+  const _SpaceMotion({required this.motion, required super.child});
+  final Animation<double> motion;
+  static Animation<double> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SpaceMotion>()?.motion ??
+      const AlwaysStoppedAnimation(0);
+  @override
+  bool updateShouldNotify(_SpaceMotion oldWidget) => oldWidget.motion != motion;
 }
 
 class _Aurora extends CustomPainter {
@@ -154,12 +166,12 @@ class _Aurora extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
-        Offset.zero & size, Paint()..color = const Color(0xffe7e0f1));
+        Offset.zero & size, Paint()..color = const Color(0xffdde3f4));
     final t = motion.value * math.pi * 2;
     final blobs = [
       (
         Offset(size.width * (.15 + .25 * math.sin(t)), size.height * .15),
-        const Color(0xff7ca4ef)
+        const Color(0xff6399ed)
       ),
       (
         Offset(size.width * (.85 + .15 * math.cos(t)),
@@ -289,11 +301,19 @@ class SpacePageTransitions extends PageTransitionsBuilder {
       Animation<double> animation,
       Animation<double> secondaryAnimation,
       Widget child) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final page = Stack(fit: StackFit.expand, children: [
+      RepaintBoundary(
+          child: CustomPaint(painter: _Aurora(_SpaceMotion.of(context)))),
+      child,
+    ]);
+    if (MediaQuery.disableAnimationsOf(context)) return page;
     return SlideTransition(
-        position: Tween<Offset>(begin: const Offset(.035, 0), end: Offset.zero)
+        position: Tween<Offset>(begin: const Offset(.08, 0), end: Offset.zero)
             .animate(
                 CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-        child: child);
+        child: ScaleTransition(
+            scale: Tween<double>(begin: .985, end: 1).animate(
+                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+            child: page));
   }
 }
