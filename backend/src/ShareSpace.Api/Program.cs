@@ -1,3 +1,4 @@
+using ShareSpace.Api.Items;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.Mail;
 using System.Security.Claims;
@@ -22,6 +23,11 @@ builder.Services.AddHttpClient("image-comparison", client => {
 });
 builder.Services.AddDbContext<ShareSpaceDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("ShareSpace")));
+builder.Services.AddScoped<ItemService>();
+builder.Services.AddHttpClient("ai-assistant", client => {
+    client.BaseAddress = new Uri(builder.Configuration["AiAssistant:BaseUrl"] ?? "http://localhost:8002/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 builder.Services.AddScoped<IReservationRepository, EfReservationRepository>();
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddSingleton(TimeProvider.System);

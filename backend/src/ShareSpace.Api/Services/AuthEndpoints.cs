@@ -142,6 +142,7 @@ secured.MapGet("/favorites", async (ClaimsPrincipal principal, ShareSpaceDbConte
 secured.MapPost("/favorites/{itemId:guid}", async (Guid itemId, ClaimsPrincipal principal, ShareSpaceDbContext db) =>
 {
     var userId = UserId(principal);
+    if (!await db.Items.AnyAsync(x => x.Id == itemId && x.IsActive)) return Results.NotFound();
     if (await db.Favorites.AnyAsync(x => x.UserId == userId && x.ItemId == itemId)) return Results.Conflict();
     db.Favorites.Add(new Favorite { UserId = userId, ItemId = itemId });
     await db.SaveChangesAsync();
@@ -160,8 +161,8 @@ secured.MapGet("/rental-history", async (ClaimsPrincipal principal, ShareSpaceDb
 {
     var id = UserId(principal);
     return Results.Ok(await db.Reservations.Where(x => x.RenterId == id)
-        .OrderByDescending(x => x.CreatedAtUtc)
-        .Select(x => new { x.Id, x.ItemId, ItemTitle = "", StartDate = x.StartDate, EndDate = x.EndDate, Status = x.Status.ToString() }).ToListAsync());
+        .OrderByDescending(x => x.StartDate)
+        .Select(x => new { x.Id, x.ItemId, ItemTitle = db.Items.Where(i => i.Id == x.ItemId).Select(i => i.Title).FirstOrDefault() ?? "", StartDate = x.StartDate, EndDate = x.EndDate, Status = x.Status.ToString() }).ToListAsync());
 });
 secured.MapGet("/admin-check", () => Results.Ok()).RequireAuthorization(policy => policy.RequireRole("Admin"));
 

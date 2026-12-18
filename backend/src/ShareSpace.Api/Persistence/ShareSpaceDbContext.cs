@@ -1,3 +1,4 @@
+using ShareSpace.Api.Items;
 using ShareSpace.Api.Models;
 using Microsoft.EntityFrameworkCore;
 using ShareSpace.Api.Reservations;
@@ -12,6 +13,11 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Item> Items => Set<Item>();
+    public DbSet<ItemImage> ItemImages => Set<ItemImage>();
+    public DbSet<ItemAvailability> ItemAvailability => Set<ItemAvailability>();
+    public DbSet<PriceSuggestion> PriceSuggestions => Set<PriceSuggestion>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ShareSpace.Api.Rentals.RentalEvidence> RentalEvidence => Set<ShareSpace.Api.Rentals.RentalEvidence>();
     public DbSet<ShareSpace.Api.Rentals.DamageReport> DamageReports => Set<ShareSpace.Api.Rentals.DamageReport>();
@@ -30,6 +36,20 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
         modelBuilder.Entity<PasswordResetToken>().HasIndex(x => x.TokenHash).IsUnique();
         modelBuilder.Entity<PasswordResetToken>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
 
+        modelBuilder.Entity<Category>().HasIndex(x => x.Slug).IsUnique();
+        modelBuilder.Entity<Item>().HasOne(x => x.Category).WithMany(x => x.Items).HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Item>().HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Item>().HasMany(x => x.Images).WithOne(x => x.Item).HasForeignKey(x => x.ItemId);
+        modelBuilder.Entity<Item>().HasMany(x => x.Availabilities).WithOne(x => x.Item).HasForeignKey(x => x.ItemId);
+        modelBuilder.Entity<Item>().Property(x => x.DailyPrice).HasPrecision(12, 2);
+        modelBuilder.Entity<Item>().Property(x => x.DepositAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<Favorite>().HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PriceSuggestion>().HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PriceSuggestion>().HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PriceSuggestion>().Property(x => x.SuggestedDailyPrice).HasPrecision(12, 2);
+        modelBuilder.Entity<PriceSuggestion>().Property(x => x.MinDailyPrice).HasPrecision(12, 2);
+        modelBuilder.Entity<PriceSuggestion>().Property(x => x.MaxDailyPrice).HasPrecision(12, 2);
+        CategoryCatalog.Configure(modelBuilder);
         var reservation = modelBuilder.Entity<Reservation>();
         reservation.ToTable("Reservations");
         reservation.HasKey(x => x.Id);

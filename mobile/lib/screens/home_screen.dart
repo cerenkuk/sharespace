@@ -1,3 +1,9 @@
+import '../item_api.dart';
+import '../item_explore_page.dart';
+import '../my_items_page.dart';
+import '../create_item_page.dart';
+import '../ai_assistant_page.dart';
+import '../item_detail_page.dart';
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
@@ -16,6 +22,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeState extends State<HomeScreen> {
+  late final ItemApi items = ItemApi(session: widget.api);
   int tab = 0;
   UserProfile? profile;
   List<String> favorites = [];
@@ -82,17 +89,27 @@ class _HomeState extends State<HomeScreen> {
         const SizedBox(height: 8),
         const Text('ShareSpace hesabını buradan yönetebilirsin.'),
         const SizedBox(height: 24),
-        _tile(Icons.science_outlined, 'Rezervasyon demosu', 'Geliştirme alanı; gerçek hesap yetkileri henüz bağlı değil', () => open(const CreateReservationPage(itemId: '00000000-0000-0000-0000-000000000001', itemName: 'Deneme eşyası'))),
+        _tile(
+            Icons.science_outlined,
+            'Rezervasyon demosu',
+            'Geliştirme alanı; gerçek hesap yetkileri henüz bağlı değil',
+            () => open(const CreateReservationPage(
+                itemId: '00000000-0000-0000-0000-000000000001',
+                itemName: 'Deneme eşyası'))),
         _tile(
             Icons.category_outlined,
             'Kategorileri keşfet',
             'Eşyaları kategorilere göre görüntüle',
-            () => open(const CategoriesScreen())),
+            () => open(ItemExplorePage(api: items))),
         _tile(
             Icons.list_alt_outlined,
             'Kullanıcı ilanlarım',
             'İlanlarını ve durumlarını takip et',
-            () => open(const UserListingsScreen())),
+            () => open(MyItemsPage(api: items))),
+        _tile(Icons.add_circle_outline, 'İlan ekle', 'Eşyanı kiralamaya sun',
+            () => open(CreateItemPage(api: items))),
+        _tile(Icons.search, 'İhtiyaca göre ara', 'Aradığın eşyayı tarif et',
+            () => open(AiAssistantPage(api: items))),
         _tile(
             Icons.history,
             'Kiralama geçmişi',
@@ -129,7 +146,8 @@ class _HomeState extends State<HomeScreen> {
       children: favorites
           .map((id) => ListTile(
               leading: const Icon(Icons.favorite, color: Colors.red),
-              title: Text('İlan $id')))
+              title: Text('İlan $id'),
+              onTap: () => open(ItemDetailPage(itemId: id))))
           .toList(),
     );
   }

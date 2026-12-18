@@ -15,10 +15,11 @@ using ShareSpace.Api.Persistence;
 namespace ShareSpace.Api.Tests.Auth;
 public sealed class AuthFlowTests
 {
-    private sealed class Factory : WebApplicationFactory<Program>
+    internal sealed class Factory : WebApplicationFactory<Program>
     {
         private readonly SqliteConnection connection = new("Data Source=:memory:");
-        public Factory() => connection.Open();
+        private readonly Action<IServiceCollection>? customize;
+        public Factory(Action<IServiceCollection>? customize = null) { this.customize = customize; connection.Open(); }
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
@@ -31,6 +32,7 @@ public sealed class AuthFlowTests
                 s.RemoveAll<DbContextOptions<ShareSpaceDbContext>>();
                 s.RemoveAll<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<ShareSpaceDbContext>>();
                 s.AddDbContext<ShareSpaceDbContext>(o => o.UseSqlite(connection));
+                customize?.Invoke(s);
             });
         }
         public HttpClient Open()

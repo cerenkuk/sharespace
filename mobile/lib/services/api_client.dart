@@ -7,10 +7,11 @@ import '../models/user_profile.dart';
 
 class ApiClient {
   ApiClient({String? baseUrl})
-      : baseUrl = baseUrl ?? '${const String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:5125')}/api';
+      : baseUrl = baseUrl ??
+            '${const String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:5125')}/api';
   final String baseUrl;
   String get serverBaseUrl => baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
-  Future<Map<String, String>> _headers() async {
+  Future<Map<String, String>> authorizationHeaders() async {
     final p = await SharedPreferences.getInstance();
     final token = p.getString('token');
     return {
@@ -77,8 +78,8 @@ class ApiClient {
   }
 
   Future<UserProfile> me() async {
-    final r =
-        await http.get(Uri.parse('$baseUrl/me'), headers: await _headers());
+    final r = await http.get(Uri.parse('$baseUrl/me'),
+        headers: await authorizationHeaders());
     if (r.statusCode != 200) throw Exception('Oturum süresi dolmuş.');
     return UserProfile.fromJson(jsonDecode(r.body));
   }
@@ -86,7 +87,7 @@ class ApiClient {
   Future<void> updateProfile(
       {required String fullName, String? phone, String? bio}) async {
     final r = await http.put(Uri.parse('$baseUrl/me'),
-        headers: await _headers(),
+        headers: await authorizationHeaders(),
         body: jsonEncode({'fullName': fullName, 'phone': phone, 'bio': bio}));
     if (r.statusCode != 204) throw Exception(_message(r));
   }
@@ -94,11 +95,16 @@ class ApiClient {
   Future<String> uploadProfilePhoto(File file) async {
     final request =
         http.MultipartRequest('POST', Uri.parse('$baseUrl/me/photo'));
-    final headers = await _headers();
+    final headers = await authorizationHeaders();
     request.headers.addAll(headers..remove('Content-Type'));
     final extension = file.path.toLowerCase().split('.').last;
-    final subtype = extension == 'png' ? 'png' : extension == 'webp' ? 'webp' : 'jpeg';
-    request.files.add(await http.MultipartFile.fromPath('file', file.path, contentType: MediaType('image', subtype)));
+    final subtype = extension == 'png'
+        ? 'png'
+        : extension == 'webp'
+            ? 'webp'
+            : 'jpeg';
+    request.files.add(await http.MultipartFile.fromPath('file', file.path,
+        contentType: MediaType('image', subtype)));
     final response = await http.Response.fromStream(await request.send());
     if (response.statusCode != 200) throw Exception(_message(response));
     return (jsonDecode(response.body) as Map<String, dynamic>)['photoUrl']
@@ -107,7 +113,7 @@ class ApiClient {
 
   Future<void> removeProfilePhoto() async {
     final response = await http.delete(Uri.parse('$baseUrl/me/photo'),
-        headers: await _headers());
+        headers: await authorizationHeaders());
     if (response.statusCode != 204) throw Exception(_message(response));
   }
 
@@ -118,7 +124,7 @@ class ApiClient {
 
   Future<List<String>> favorites() async {
     final r = await http.get(Uri.parse('$baseUrl/favorites'),
-        headers: await _headers());
+        headers: await authorizationHeaders());
     if (r.statusCode != 200) throw Exception(_message(r));
     return (jsonDecode(r.body) as List)
         .map((x) => x['itemId'].toString())
@@ -128,20 +134,22 @@ class ApiClient {
   Future<void> toggleFavorite(String itemId, bool add) async {
     final method = add ? http.post : http.delete;
     final r = await method(Uri.parse('$baseUrl/favorites/$itemId'),
-        headers: await _headers());
+        headers: await authorizationHeaders());
     if (r.statusCode >= 300) throw Exception(_message(r));
   }
 
   Future<List<dynamic>> rentalHistory() async {
     final r = await http.get(Uri.parse('$baseUrl/rental-history'),
-        headers: await _headers());
+        headers: await authorizationHeaders());
     if (r.statusCode != 200) throw Exception(_message(r));
     return jsonDecode(r.body);
   }
 
   String _message(http.Response r) {
     try {
-      return jsonDecode(r.body)['message'] ?? jsonDecode(r.body)['detail'] ?? jsonDecode(r.body).toString();
+      return jsonDecode(r.body)['message'] ??
+          jsonDecode(r.body)['detail'] ??
+          jsonDecode(r.body).toString();
     } catch (_) {
       return 'Sunucu hatası (${r.statusCode}).';
     }
