@@ -1,0 +1,168 @@
+import 'package:flutter/material.dart';
+
+import '../models/user_profile.dart';
+import '../services/api_client.dart';
+import 'user_pages.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.api, required this.onLogout});
+
+  final ApiClient api;
+  final VoidCallback onLogout;
+
+  @override
+  State<HomeScreen> createState() => _HomeState();
+}
+
+class _HomeState extends State<HomeScreen> {
+  int tab = 0;
+  UserProfile? profile;
+  List<String> favorites = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final loadedProfile = await widget.api.me();
+      final loadedFavorites = await widget.api.favorites();
+      if (mounted) {
+        setState(() {
+          profile = loadedProfile;
+          favorites = loadedFavorites;
+        });
+      }
+    } catch (_) {
+      // The auth screen already handles login errors. The home page stays usable
+      // if an optional profile/favorites request temporarily fails.
+    }
+  }
+
+  void open(Widget page) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
+  Future<void> logout() async {
+    await widget.api.clearSession();
+    if (mounted) widget.onLogout();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [_dashboard(), _favorites(), _profile()];
+    return Scaffold(
+      appBar: AppBar(title: const Text('ShareSpace')),
+      body: pages[tab],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (index) => setState(() => tab = index),
+        destinations: const [
+          NavigationDestination(
+              icon: Icon(Icons.home_outlined), label: 'Ana sayfa'),
+          NavigationDestination(
+              icon: Icon(Icons.favorite_border), label: 'Favoriler'),
+          NavigationDestination(
+              icon: Icon(Icons.person_outline), label: 'Profil'),
+        ],
+      ),
+    );
+  }
+
+  Widget _dashboard() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('Merhaba, ${profile?.fullName ?? ''}',
+            style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        const Text('ShareSpace hesabını buradan yönetebilirsin.'),
+        const SizedBox(height: 24),
+        _tile(
+            Icons.category_outlined,
+            'Kategorileri keşfet',
+            'Eşyaları kategorilere göre görüntüle',
+            () => open(const CategoriesScreen())),
+        _tile(
+            Icons.list_alt_outlined,
+            'Kullanıcı ilanlarım',
+            'İlanlarını ve durumlarını takip et',
+            () => open(const UserListingsScreen())),
+        _tile(
+            Icons.history,
+            'Kiralama geçmişi',
+            'Geçmiş kiralamalarını görüntüle',
+            () => open(RentalHistoryScreen(api: widget.api))),
+        _tile(
+            Icons.settings_outlined,
+            'Ayarlar',
+            'Hesap ve bildirim ayarları',
+            () => open(
+                SettingsScreen(api: widget.api, onLogout: widget.onLogout))),
+      ],
+    );
+  }
+
+  Widget _tile(
+      IconData icon, String title, String subtitle, VoidCallback onTap) {
+    return Card(
+      child: ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Widget _favorites() {
+    if (favorites.isEmpty) {
+      return const Center(child: Text('Henüz favori ilan yok.'));
+    }
+    return ListView(
+      children: favorites
+          .map((id) => ListTile(
+              leading: const Icon(Icons.favorite, color: Colors.red),
+              title: Text('İlan $id')))
+          .toList(),
+    );
+  }
+
+  Widget _profile() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        CircleAvatar(
+          radius: 44,
+          backgroundImage: profile?.photoUrl == null
+              ? null
+              : NetworkImage(widget.api.resolvePhotoUrl(profile!.photoUrl)),
+          child: profile?.photoUrl == null
+              ? Text((profile?.fullName.isNotEmpty ?? false)
+                  ? profile!.fullName[0].toUpperCase()
+                  : '?')
+              : null,
+        ),
+        const SizedBox(height: 12),
+        Center(
+            child: Text(profile?.fullName ?? '',
+                style: Theme.of(context).textTheme.titleLarge)),
+        Center(child: Text(profile?.email ?? '')),
+        const SizedBox(height: 24),
+        FilledButton.icon(
+          onPressed: () => open(ProfileEditScreen(api: widget.api)),
+          icon: const Icon(Icons.edit),
+          label: const Text('Profili düzenle'),
+        ),
+        OutlinedButton.icon(
+          onPressed: logout,
+          icon: const Icon(Icons.logout),
+          label: const Text('Çıkış yap'),
+        ),
+      ],
+    );
+  }
+}
