@@ -25,6 +25,8 @@ Ek gerekli gizli değişkenler: `Jwt__Key`, `Database__Password`. JWT anahtarı 
 
 ## Doğrulama durumu
 
-Release derlemesi ve 60 backend testi geçti. Yeni testler depolama anahtarlarının dizin kaçışına kapalı olmasını, özel storage URL'lerini, yeni secret key'in yalnızca apikey başlığında kullanılmasını ve eksik dosya ile kimlik/sunucu hatalarının ayrılmasını doğruluyor. Canlı Supabase upload/download ve Render uçtan uca testleri gizli ayarlar tamamlandıktan sonra yapılmalı. Yerel tam Docker build, resmi .NET SDK imajının yavaş indirilmesi nedeniyle henüz tamamlanmadı.
+Release derlemesi ve 60 backend testi geçti. Yeni testler depolama anahtarlarının dizin kaçışına kapalı olmasını, özel storage URL'lerini, yeni secret key'in yalnızca apikey başlığında kullanılmasını ve eksik dosya ile kimlik/sunucu hatalarının ayrılmasını doğruluyor. Canlı Supabase upload/download ve Render uçtan uca testleri gizli ayarlar tamamlandıktan sonra yapılmalı. Son kaynakla Docker build tamamlandı. Linux API konteyneri, yalnızca teste ait PostgreSQL ve Docker ağıyla başlatıldı; migration, /health, kayıt ve kategori sorgusu doğrulandı. Geçici test kaynakları temizlendi.
 
 Gizli anahtarlar bu dosyaya, APK'ya ve Git'e eklenmez. Firebase gerçek push ayrı bekleyen aşamadır. Kullanıcının son talimatı uyarınca kurulum tamamlanana kadar telefona APK aktarılmaz.
+
+Görsel karşılaştırma servisi Render Free üzerinde oluşturuldu: https://sharespace-image-comparison.onrender.com . /health HTTPS 200 döndü. API oluşturma formu hazırlanmış durumda; Database__Password ve Jwt__Key tamamlanmadan backend henüz dağıtılmadı. Supabase sunucu anahtarı kullanıcının açık onayıyla yalnızca Render gizli alanına aktarıldı. Anahtar değeri dosyalara/loglara eklenmedi.
