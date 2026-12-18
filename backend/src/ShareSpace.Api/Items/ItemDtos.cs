@@ -18,7 +18,7 @@ public sealed record ItemDetailDto(
     string Title, string Description, decimal DailyPrice, decimal DepositAmount,
     string Condition, int? AgeInMonths, string City, string District,
     double? Latitude, double? Longitude, bool IsActive, DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<ItemImageDto> Images, IReadOnlyList<DateRangeDto> UnavailableRanges);
+    IReadOnlyList<ItemImageDto> Images, IReadOnlyList<DateRangeDto> UnavailableRanges, bool CanReserve = false);
 
 public sealed record CreateItemRequest(
     Guid CategoryId, string Title, string Description,

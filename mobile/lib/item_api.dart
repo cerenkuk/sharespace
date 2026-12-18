@@ -103,8 +103,10 @@ class ItemDetailModel {
     required this.district,
     required this.imageUrls,
     required this.unavailableRanges,
+    this.canReserve = false,
   });
 
+  final bool canReserve;
   final String id;
   final String ownerId;
   final String categoryId;
@@ -131,6 +133,7 @@ class ItemDetailModel {
 
     return ItemDetailModel(
       id: json['id'] as String,
+      canReserve: json['canReserve'] as bool? ?? false,
       ownerId: json['ownerId'] as String,
       categoryId: json['categoryId'] as String,
       categoryName: json['categoryName'] as String? ?? 'Genel',

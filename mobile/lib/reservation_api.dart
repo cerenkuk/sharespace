@@ -1,20 +1,37 @@
+import 'services/api_client.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 
 class ReservationApi {
-  ReservationApi({required this.baseUrl});
+  ReservationApi(
+      {required this.baseUrl,
+      ApiClient? session,
+      Future<Map<String, String>> Function()? headersProvider})
+      : _headersProvider =
+            headersProvider ?? (session ?? ApiClient()).authorizationHeaders;
+  final Future<Map<String, String>> Function() _headersProvider;
+  Map<String, String> mediaHeaders = {};
+  Future<Map<String, String>> _headers() async {
+    final headers = await _headersProvider();
+    mediaHeaders = {
+      if (headers['Authorization'] != null)
+        'Authorization': headers['Authorization']!
+    };
+    return headers;
+  }
+
   final String baseUrl;
 
   Future<Map<String, dynamic>> getReservation(String id) async =>
       await _request('GET', '/api/reservations/$id') as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> evidence(String id) async =>
-      await _request('GET', '/api/demo/evidence/$id') as Map<String, dynamic>;
+      await _request('GET', '/api/evidence/$id') as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> compare(String id,
           {Map<String, dynamic>? regions}) async =>
-      await _request('POST', '/api/demo/evidence/$id/compare',
+      await _request('POST', '/api/evidence/$id/compare',
           payload: regions,
           badRequestMessage:
               'Seçilen alan çok küçük veya geçersiz. Her iki fotoğrafta daha geniş bir eşya alanı seçin.',
@@ -23,7 +40,7 @@ class ReservationApi {
           timeout: const Duration(seconds: 45)) as Map<String, dynamic>;
 
   Future<void> reportDamage(String id, String description) async {
-    await _request('POST', '/api/demo/evidence/$id/damage',
+    await _request('POST', '/api/evidence/$id/damage',
         payload: {'description': description});
   }
 
@@ -31,7 +48,8 @@ class ReservationApi {
     final client = http.Client();
     try {
       final request = http.MultipartRequest(
-          'POST', Uri.parse('$baseUrl/api/demo/evidence/$id/photos/$purpose'));
+          'POST', Uri.parse('$baseUrl/api/evidence/$id/photos/$purpose'));
+      request.headers.addAll((await _headers())..remove('Content-Type'));
       request.files.add(await http.MultipartFile.fromPath('file', path));
       final response =
           await client.send(request).timeout(const Duration(seconds: 30));
@@ -46,7 +64,7 @@ class ReservationApi {
   }
 
   Future<Map<String, dynamic>> issueToken(String id, String purpose) async =>
-      (await _request('POST', '/api/demo/rentals/$id/tokens/$purpose',
+      (await _request('POST', '/api/rentals/$id/tokens/$purpose',
               notFoundMessage:
                   'Kiralama bulunamadı. Listeyi yenileyip doğru kaydı aç.',
               conflictMessage:
@@ -54,7 +72,7 @@ class ReservationApi {
           as Map<String, dynamic>;
 
   Future<void> verifyToken(Map<String, dynamic> payload) async {
-    await _request('POST', '/api/demo/rentals/verify',
+    await _request('POST', '/api/rentals/verify',
         payload: payload,
         notFoundMessage:
             'Bu QR kodunun kaydı bulunamadı. Kiracıdan seçilen kiralama için yeni bir kod oluşturmasını iste.',
@@ -65,19 +83,17 @@ class ReservationApi {
   }
 
   Future<List<Map<String, dynamic>>> incoming() async =>
-      (await _request('GET', '/api/demo/owner/reservations') as List)
+      (await _request('GET', '/api/owner/reservations') as List)
           .cast<Map<String, dynamic>>();
 
   Future<void> decide(String id, bool approve) async {
     await _request('POST',
-        '/api/demo/owner/reservations/$id/${approve ? 'Approve' : 'Reject'}');
+        '/api/owner/reservations/$id/${approve ? 'Approve' : 'Reject'}');
   }
 
-  Future<List<Map<String, dynamic>>> list(String renterId) async {
-    final value = await _request('GET',
-        '/api/reservations?renterId=${Uri.encodeQueryComponent(renterId)}');
-    return (value as List).cast<Map<String, dynamic>>();
-  }
+  Future<List<Map<String, dynamic>>> list() async =>
+      (await _request('GET', '/api/reservations') as List)
+          .cast<Map<String, dynamic>>();
 
   Future<void> cancel(String id) async {
     await _request('POST', '/api/reservations/$id/actions/Cancel');
@@ -93,6 +109,8 @@ class ReservationApi {
       ..connectionTimeout = const Duration(seconds: 10);
     try {
       final request = await client.openUrl(method, Uri.parse('$baseUrl$path'));
+      (await _headers())
+          .forEach((name, value) => request.headers.set(name, value));
       if (payload != null) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(payload));
@@ -100,6 +118,11 @@ class ReservationApi {
       final response = await request.close().timeout(timeout);
       final body =
           await response.transform(utf8.decoder).join().timeout(timeout);
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw ReservationApiException(
+            'Bu işlem için oturumunuzu ve yetkinizi kontrol edin.',
+            statusCode: response.statusCode);
+      }
       if (response.statusCode == 409) {
         throw ReservationApiException(
             conflictMessage ??
@@ -124,7 +147,6 @@ class ReservationApi {
 
   Future<String> create({
     required String itemId,
-    required String renterId,
     required DateTime start,
     required DateTime end,
   }) async {
@@ -134,12 +156,13 @@ class ReservationApi {
       final request = await client.postUrl(
         Uri.parse('$baseUrl/api/reservations'),
       );
+      (await _headers())
+          .forEach((name, value) => request.headers.set(name, value));
       request.headers.contentType = ContentType.json;
       String date(DateTime value) => value.toIso8601String().split('T').first;
       request.write(
         jsonEncode({
           'itemId': itemId,
-          'renterId': renterId,
           'startDate': date(start),
           'endDate': date(end),
         }),

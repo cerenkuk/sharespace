@@ -1,3 +1,4 @@
+import 'rental_evidence_page.dart';
 import 'package:flutter/material.dart';
 import 'reservation_api.dart';
 import 'rental_qr_page.dart';
@@ -235,8 +236,11 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Row(children: [
-                                              const Expanded(
-                                                  child: Text('Deneme eşyası',
+                                              Expanded(
+                                                  child: Text(
+                                                      item['itemTitle']
+                                                              as String? ??
+                                                          'Eşya',
                                                       style: TextStyle(
                                                           fontWeight: FontWeight
                                                               .w700))),
@@ -286,6 +290,25 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
                                                                 ? 'Teslim kodunu okut'
                                                                 : 'İade kodunu okut')),
                                                       ])),
+                                            TextButton.icon(
+                                              icon: const Icon(
+                                                  Icons.photo_library_outlined),
+                                              label: const Text(
+                                                  'Fotoğraflar ve kayıtlar'),
+                                              onPressed: () => Navigator
+                                                      .of(context)
+                                                  .push(MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          RentalEvidencePage(
+                                                              reservationId:
+                                                                  item[
+                                                                          'id']
+                                                                      as String,
+                                                              status:
+                                                                  item['status']
+                                                                      as String,
+                                                              api: _api))),
+                                            ),
                                             if (item['status'] == 'Pending')
                                               Wrap(spacing: 12, children: [
                                                 TextButton(

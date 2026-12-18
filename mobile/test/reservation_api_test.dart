@@ -1,15 +1,18 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sharespace_mobile/reservation_api.dart';
 
 void main() {
+  setUp(
+      () => SharedPreferences.setMockInitialValues({"token": "renter-token"}));
   for (final status in [404, 409]) {
     test('QR verification explains HTTP $status without a generic failure',
         () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final handled = server.first.then((request) async {
-        expect(request.uri.path, '/api/demo/rentals/verify');
+        expect(request.uri.path, '/api/rentals/verify');
         await request.drain<void>();
         request.response.statusCode = status;
         await request.response.close();
@@ -41,7 +44,7 @@ void main() {
       'after': {'x': 0.3, 'y': 0.2, 'width': 0.5, 'height': 0.7},
     };
     final handled = server.first.then((request) async {
-      expect(request.uri.path, '/api/demo/evidence/rental/compare');
+      expect(request.uri.path, '/api/evidence/rental/compare');
       expect(jsonDecode(await utf8.decoder.bind(request).join()), payload);
       request.response
           .write(jsonEncode({'status': 'review_required', 'boxes': []}));
@@ -60,6 +63,8 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final handled = server.first.then((request) async {
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      expect(request.headers.value('Authorization'), 'Bearer renter-token');
+      expect(body.containsKey('renterId'), isFalse);
       expect(body['startDate'], '2026-12-10');
       expect(body['endDate'], '2026-12-12');
       request.response.statusCode = 201;
@@ -71,7 +76,6 @@ void main() {
       expect(
           await api.create(
               itemId: 'item',
-              renterId: 'renter',
               start: DateTime(2026, 12, 10),
               end: DateTime(2026, 12, 12)),
           'reservation-1');
@@ -93,7 +97,6 @@ void main() {
       await expectLater(
           api.create(
               itemId: 'item',
-              renterId: 'renter',
               start: DateTime(2026, 12, 10),
               end: DateTime(2026, 12, 12)),
           throwsA(isA<ReservationApiException>()));

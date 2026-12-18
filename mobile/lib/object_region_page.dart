@@ -8,7 +8,11 @@ import 'share_ui.dart';
 /// Coordinates always refer to the displayed image, excluding letterboxing.
 class ObjectRegionPage extends StatefulWidget {
   const ObjectRegionPage(
-      {required this.imageUrl, required this.title, super.key});
+      {required this.imageUrl,
+      required this.title,
+      this.headers = const {},
+      super.key});
+  final Map<String, String> headers;
   final String imageUrl;
   final String title;
   @override
@@ -34,7 +38,7 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
     final client = http.Client();
     try {
       final response = await client
-          .get(Uri.parse(widget.imageUrl))
+          .get(Uri.parse(widget.imageUrl), headers: widget.headers)
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) throw const FormatException();
       final codec = await ui.instantiateImageCodec(response.bodyBytes);

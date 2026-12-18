@@ -128,7 +128,7 @@ public sealed class ItemService(
             item.Title, item.Description, item.DailyPrice, item.DepositAmount,
             item.Condition, item.AgeInMonths, item.City, item.District,
             item.Latitude, item.Longitude, item.IsActive, item.CreatedAtUtc,
-            images, unavailable);
+            images, unavailable, item.IsActive && actorId.HasValue && item.OwnerId != actorId.Value);
     }
 
     public async Task<IReadOnlyList<ItemSummaryDto>> SearchItemsAsync(ItemSearchQuery q, CancellationToken ct = default, Guid? ownerId = null)

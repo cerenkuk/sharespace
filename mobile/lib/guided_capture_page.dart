@@ -8,8 +8,13 @@ import 'package:http/http.dart' as http;
 import 'guided_photo.dart';
 
 class GuidedCapturePage extends StatefulWidget {
-  const GuidedCapturePage({this.referenceUrl, this.cameraFactory, super.key});
+  const GuidedCapturePage(
+      {this.referenceUrl,
+      this.cameraFactory,
+      this.headers = const {},
+      super.key});
   final String? referenceUrl;
+  final Map<String, String> headers;
   final Future<CameraController> Function()? cameraFactory;
   @override
   State<GuidedCapturePage> createState() => _GuidedCapturePageState();
@@ -92,7 +97,7 @@ class _GuidedCapturePageState extends State<GuidedCapturePage>
         _referenceClient = client;
         try {
           final response = await client
-              .get(Uri.parse(widget.referenceUrl!))
+              .get(Uri.parse(widget.referenceUrl!), headers: widget.headers)
               .timeout(const Duration(seconds: 20));
           if (response.statusCode != 200 ||
               response.bodyBytes.length > 10 * 1024 * 1024) {
@@ -103,20 +108,34 @@ class _GuidedCapturePageState extends State<GuidedCapturePage>
           if (!mounted || epoch != _epoch) return;
           _reference = response.bodyBytes;
           _aspect = aspect;
-        } finally { client.close(); _referenceClient = null; }
+        } finally {
+          client.close();
+          _referenceClient = null;
+        }
         referenceStage = false;
       }
-      camera = widget.cameraFactory != null ? await widget.cameraFactory!() :
-          CameraController((await availableCameras()).firstWhere((c) => c.lensDirection == CameraLensDirection.back), ResolutionPreset.high, enableAudio: false);
+      camera = widget.cameraFactory != null
+          ? await widget.cameraFactory!()
+          : CameraController(
+              (await availableCameras()).firstWhere(
+                  (c) => c.lensDirection == CameraLensDirection.back),
+              ResolutionPreset.high,
+              enableAudio: false);
       await camera.initialize();
       await camera.lockCaptureOrientation(_orientation);
-      if (!mounted || epoch != _epoch) { await camera.dispose(); return; }
+      if (!mounted || epoch != _epoch) {
+        await camera.dispose();
+        return;
+      }
       _camera = camera;
     } catch (error) {
       await camera?.dispose();
       if (mounted && epoch == _epoch) {
-        _error = referenceStage ? 'Teslim fotoğrafı yüklenemedi.' :
-            error is CameraException && error.code.contains('AccessDenied') ? 'Kamera izni gerekli.' : 'Kamera açılamadı.';
+        _error = referenceStage
+            ? 'Teslim fotoğrafı yüklenemedi.'
+            : error is CameraException && error.code.contains('AccessDenied')
+                ? 'Kamera izni gerekli.'
+                : 'Kamera açılamadı.';
       }
     } finally {
       if (mounted && epoch == _epoch) setState(() => _loading = false);
@@ -128,64 +147,91 @@ class _GuidedCapturePageState extends State<GuidedCapturePage>
     setState(() => _busy = true);
     try {
       final photo = await _camera!.takePicture();
-      final bytes = await compute(prepareGuidedPhoto, <String, Object>{'bytes': await photo.readAsBytes(), 'aspect': _aspect});
+      final bytes = await compute(prepareGuidedPhoto, <String, Object>{
+        'bytes': await photo.readAsBytes(),
+        'aspect': _aspect
+      });
       final output = File('${photo.path}.guided.jpg');
       await output.writeAsBytes(bytes);
       if (mounted) setState(() => _captured = output.path);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Fotoğraf çekilemedi. Yeniden deneyin.');
-    } finally { if (mounted) setState(() => _busy = false); }
+      if (mounted) {
+        setState(() => _error = 'Fotoğraf çekilemedi. Yeniden deneyin.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _focus() async {
-    try { await _camera?.setFocusMode(FocusMode.auto); }
-    catch (_) { if (mounted) setState(() => _note = 'Otomatik netleştirme kullanılamıyor.'); }
+    try {
+      await _camera?.setFocusMode(FocusMode.auto);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _note = 'Otomatik netleştirme kullanılamıyor.');
+      }
+    }
   }
+
   void _retake() => setState(() => _captured = null);
 
-  Widget _frame() => Center(child: AspectRatio(aspectRatio: _aspect,
-    child: ClipRect(child: Stack(fit: StackFit.expand, children: [
-      if (_captured != null) Image.file(File(_captured!), fit: BoxFit.cover)
-      else if (_camera != null) FittedBox(fit: BoxFit.cover, child: SizedBox(
-        width: _camera!.value.previewSize!.height,
-        height: _camera!.value.previewSize!.width,
-        child: CameraPreview(_camera!))),
-      if (_captured == null && _reference != null && _showReference)
-        IgnorePointer(child: Opacity(opacity: _opacity, child: Image.memory(_reference!, fit: BoxFit.cover))),
-    ]))));
+  Widget _frame() => Center(
+      child: AspectRatio(
+          aspectRatio: _aspect,
+          child: ClipRect(
+              child: Stack(fit: StackFit.expand, children: [
+            if (_captured != null)
+              Image.file(File(_captured!), fit: BoxFit.cover)
+            else if (_camera != null)
+              FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                      width: _camera!.value.previewSize!.height,
+                      height: _camera!.value.previewSize!.width,
+                      child: CameraPreview(_camera!))),
+            if (_captured == null && _reference != null && _showReference)
+              IgnorePointer(
+                  child: Opacity(
+                      opacity: _opacity,
+                      child: Image.memory(_reference!, fit: BoxFit.cover))),
+          ]))));
 
-  Widget _controls() => Padding(padding: const EdgeInsets.all(16), child: Column(
-    mainAxisSize: MainAxisSize.min, children: [
-      if (_returnPhoto) ...[
-        SwitchListTile(title: const Text('Teslim fotoğrafını göster'), value: _showReference,
-          onChanged: _busy ? null : (value) => setState(() => _showReference = value)),
-              if (_showReference)
-                Row(children: [
-                  const Icon(Icons.opacity, size: 20),
-                  Expanded(
-                      child: Slider(
-                          value: _opacity,
-                          min: .1,
-                          max: .6,
-                          label: '${(_opacity * 100).round()}%',
-                          onChanged: _busy
-                              ? null
-                              : (value) => setState(() => _opacity = value)))
-                ]),
-            ],
-            if (_note != null)
-              Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(_note!, style: const TextStyle(fontSize: 12))),
-            if (_error != null)
-              Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child:
-                      Text(_error!, style: const TextStyle(color: Colors.red))),
-            const Text(
-                'Şeffaf referans yalnızca rehberdir; kaydedilen fotoğrafa eklenmez.',
-                style: TextStyle(fontSize: 11, color: Colors.black54)),
-          ]));
+  Widget _controls() => Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (_returnPhoto) ...[
+          SwitchListTile(
+              title: const Text('Teslim fotoğrafını göster'),
+              value: _showReference,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _showReference = value)),
+          if (_showReference)
+            Row(children: [
+              const Icon(Icons.opacity, size: 20),
+              Expanded(
+                  child: Slider(
+                      value: _opacity,
+                      min: .1,
+                      max: .6,
+                      label: '${(_opacity * 100).round()}%',
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _opacity = value)))
+            ]),
+        ],
+        if (_note != null)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(_note!, style: const TextStyle(fontSize: 12))),
+        if (_error != null)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(_error!, style: const TextStyle(color: Colors.red))),
+        const Text(
+            'Şeffaf referans yalnızca rehberdir; kaydedilen fotoğrafa eklenmez.',
+            style: TextStyle(fontSize: 11, color: Colors.black54)),
+      ]));
 
   @override
   Widget build(BuildContext context) => Scaffold(

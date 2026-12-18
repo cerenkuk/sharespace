@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using System.Text.Json;
@@ -7,20 +8,19 @@ using ShareSpace.Api.Reservations;
 
 namespace ShareSpace.Api.Rentals;
 
-[ApiController]
-[Route("api/demo/evidence/{reservationId:guid}")]
-public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHostEnvironment environment,
-    IHttpClientFactory clients) : ControllerBase
+[ApiController, Authorize]
+[Route("api/evidence/{reservationId:guid}")]
+public sealed class EvidenceController(ShareSpaceDbContext database, IWebHostEnvironment environment,
+    IHttpClientFactory clients, ReservationAccess access) : ControllerBase
 {
     private string Root => Path.Combine(environment.ContentRootPath, "uploads");
-    private Task<bool> Allowed(Guid id, CancellationToken ct) => database.Reservations.AnyAsync(x =>
-        x.Id == id && x.ItemId == Guid.Parse("00000000-0000-0000-0000-000000000001") &&
-        x.RenterId == Guid.Parse("00000000-0000-0000-0000-000000000002"), ct);
+    private Guid Actor => ReservationAccess.Actor(User);
+    private Task<bool> Allowed(Guid id, CancellationToken ct) => access.Participants(Actor).AnyAsync(x => x.Id == id, ct);
 
     [HttpGet]
     public async Task<IActionResult> List(Guid reservationId, CancellationToken ct)
     {
-        if (!environment.IsDevelopment() || !await Allowed(reservationId, ct)) return NotFound();
+        if (!await Allowed(reservationId, ct)) return NotFound();
         return Ok(new {
             photos = await database.RentalEvidence.Where(x => x.ReservationId == reservationId)
                 .Select(x => new { x.Id, x.Purpose, x.CreatedAtUtc }).ToListAsync(ct),
@@ -32,9 +32,10 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
     [RequestSizeLimit(11 * 1024 * 1024)]
     public async Task<IActionResult> Upload(Guid reservationId, VerificationPurpose purpose, IFormFile file, CancellationToken ct)
     {
-        if (!environment.IsDevelopment() || !await Allowed(reservationId, ct)) return NotFound();
+        if (!await Allowed(reservationId, ct)) return NotFound();
         if (!Enum.IsDefined(purpose) || file.Length == 0 || file.Length > 10 * 1024 * 1024) return BadRequest();
         var reservation = await database.Reservations.SingleAsync(x => x.Id == reservationId, ct);
+        if (reservation.RenterId != Actor) return NotFound();
         if (purpose == VerificationPurpose.Delivery && reservation.Status != ReservationStatus.Approved ||
             purpose == VerificationPurpose.Return && reservation.Status != ReservationStatus.Active) return Conflict();
         using var memory = new MemoryStream();
@@ -54,7 +55,10 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
         }
         catch (HttpRequestException) { return StatusCode(503, new ProblemDetails { Title = "Image validation service unavailable" }); }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return StatusCode(504); }
-        var photo = new RentalEvidence { ReservationId = reservationId, Purpose = purpose,
+        // Recheck after the external validator before persisting a new record.
+        await database.Entry(reservation).ReloadAsync(ct);
+        if (reservation.Status != (purpose == VerificationPurpose.Delivery ? ReservationStatus.Approved : ReservationStatus.Active)) return Conflict();
+        var photo = new RentalEvidence { ReservationId = reservationId, UploadedById = Actor, Purpose = purpose,
             StorageName = Guid.NewGuid().ToString("N") + (jpeg ? ".jpg" : ".png"), ContentType = jpeg ? "image/jpeg" : "image/png" };
         Directory.CreateDirectory(Root);
         var path = Path.Combine(Root, photo.StorageName);
@@ -71,7 +75,7 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
     [HttpGet("photos/{photoId:guid}")]
     public async Task<IActionResult> Photo(Guid reservationId, Guid photoId, CancellationToken ct)
     {
-        if (!environment.IsDevelopment() || !await Allowed(reservationId, ct)) return NotFound();
+        if (!await Allowed(reservationId, ct)) return NotFound();
         var photo = await database.RentalEvidence.AsNoTracking().SingleOrDefaultAsync(x => x.Id == photoId && x.ReservationId == reservationId, ct);
         if (photo is null) return NotFound();
         var path = Path.Combine(Root, photo.StorageName);
@@ -81,11 +85,11 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
     [HttpPost("damage")]
     public async Task<IActionResult> Report(Guid reservationId, DamageRequest request, CancellationToken ct)
     {
-        if (!environment.IsDevelopment() || !await Allowed(reservationId, ct)) return NotFound();
+        if (!await Allowed(reservationId, ct)) return NotFound();
         if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 2000) return BadRequest();
         var status = await database.Reservations.Where(x => x.Id == reservationId).Select(x => x.Status).SingleAsync(ct);
         if (status is not (ReservationStatus.Active or ReservationStatus.Completed)) return Conflict();
-        var report = new DamageReport { ReservationId = reservationId, Description = request.Description.Trim() };
+        var report = new DamageReport { ReservationId = reservationId, ReportedById = Actor, Description = request.Description.Trim() };
         database.DamageReports.Add(report); await database.SaveChangesAsync(ct);
         return Ok(new { report.Id });
     }
@@ -94,11 +98,12 @@ public sealed class DemoEvidenceController(ShareSpaceDbContext database, IWebHos
     public async Task<IActionResult> Compare(Guid reservationId,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ComparisonRequest? request, CancellationToken ct)
     {
-        if (!environment.IsDevelopment() || !await Allowed(reservationId, ct)) return NotFound();
+        if (!await Allowed(reservationId, ct)) return NotFound();
         if (request is not null && (request.Before is null || request.After is null ||
             !request.Before.IsValid() || !request.After.IsValid()))
             return BadRequest(new ProblemDetails { Title = "Select a valid object region in both photos" });
-        var photos = await database.RentalEvidence.Where(x => x.ReservationId == reservationId).OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
+        var photos = await database.RentalEvidence.Where(x => x.ReservationId == reservationId).ToListAsync(ct);
+        photos = photos.OrderByDescending(x => x.CreatedAtUtc).ToList();
         var before = photos.FirstOrDefault(x => x.Purpose == VerificationPurpose.Delivery);
         var after = photos.FirstOrDefault(x => x.Purpose == VerificationPurpose.Return);
         if (before is null || after is null) return BadRequest(new ProblemDetails { Title = "Delivery and return photos are required" });

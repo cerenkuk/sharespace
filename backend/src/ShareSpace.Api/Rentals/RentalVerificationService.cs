@@ -15,7 +15,12 @@ public sealed class RentalVerificationService(ShareSpaceDbContext database, Time
         if (actorId != reservation.RenterId) throw new UnauthorizedAccessException();
         var expected = purpose == VerificationPurpose.Delivery ? ReservationStatus.Approved : ReservationStatus.Active;
         if (reservation.Status != expected) throw new InvalidOperationException("Reservation is not ready for this operation.");
-        var (verification, token) = QrVerification.Issue(reservationId, actorId, purpose, clock.GetUtcNow());
+        var ownerId = await database.Items.Where(x => x.Id == reservation.ItemId).Select(x => (Guid?)x.OwnerId).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new UnauthorizedAccessException();
+        if (ownerId == actorId) throw new UnauthorizedAccessException();
+        if (!await database.RentalEvidence.AnyAsync(x => x.ReservationId == reservationId && x.Purpose == purpose, cancellationToken))
+            throw new InvalidOperationException("A photo for this operation is required.");
+        var (verification, token) = QrVerification.Issue(reservationId, ownerId, purpose, clock.GetUtcNow());
         database.QrVerifications.Add(verification);
         await database.SaveChangesAsync(cancellationToken);
         return (verification.Id, token);
@@ -27,6 +32,8 @@ public sealed class RentalVerificationService(ShareSpaceDbContext database, Time
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var qr = await database.QrVerifications.SingleAsync(x => x.Id == verificationId, cancellationToken);
         var reservation = await database.Reservations.SingleAsync(x => x.Id == qr.ReservationId, cancellationToken);
+        if (!await database.Items.AnyAsync(x => x.Id == reservation.ItemId && x.OwnerId == actorId, cancellationToken)) throw new UnauthorizedAccessException();
+        if (!await database.RentalEvidence.AnyAsync(x => x.ReservationId == reservation.Id && x.Purpose == purpose, cancellationToken)) throw new InvalidOperationException("A photo is required.");
         qr.Consume(token, actorId, purpose, clock.GetUtcNow());
         var now = clock.GetUtcNow();
         if (purpose == VerificationPurpose.Delivery) {

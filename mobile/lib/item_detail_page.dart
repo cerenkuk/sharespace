@@ -1,3 +1,5 @@
+import 'create_reservation_page.dart';
+import 'reservation_api.dart';
 import 'package:flutter/material.dart';
 import 'item_api.dart';
 
@@ -61,9 +63,19 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                     child: SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: null,
+                        onPressed: item.canReserve
+                            ? () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) => CreateReservationPage(
+                                        api: ReservationApi(
+                                            baseUrl: _api.baseUrl),
+                                        itemId: item.id,
+                                        itemName: item.title)))
+                            : null,
                         icon: const Icon(Icons.event_available),
-                        label: const Text('Rezervasyon yakında'),
+                        label: Text(item.canReserve
+                            ? 'Kirala (${item.dailyPrice.toStringAsFixed(0)} ₺/gün)'
+                            : 'Bu ilan kiralamaya açık değil'),
                       ),
                     ),
                   ),

@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import '../models/user_profile.dart';
 import '../services/api_client.dart';
 import 'user_pages.dart';
-import '../reservation_demo.dart' show CreateReservationPage;
+import '../reservation_list_page.dart';
+import '../incoming_requests_page.dart';
+import '../reservation_api.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.api, required this.onLogout});
@@ -90,12 +92,19 @@ class _HomeState extends State<HomeScreen> {
         const Text('ShareSpace hesabını buradan yönetebilirsin.'),
         const SizedBox(height: 24),
         _tile(
-            Icons.science_outlined,
-            'Rezervasyon demosu',
-            'Geliştirme alanı; gerçek hesap yetkileri henüz bağlı değil',
-            () => open(const CreateReservationPage(
-                itemId: '00000000-0000-0000-0000-000000000001',
-                itemName: 'Deneme eşyası'))),
+            Icons.receipt_long_outlined,
+            'Kiralamalarım',
+            'Talep, teslim ve iade kayıtların',
+            () => open(ReservationListPage(
+                api: ReservationApi(
+                    baseUrl: widget.api.serverBaseUrl, session: widget.api)))),
+        _tile(
+            Icons.inbox_outlined,
+            'Gelen talepler',
+            'İlanlarına gelen talepleri yönet',
+            () => open(IncomingRequestsPage(
+                api: ReservationApi(
+                    baseUrl: widget.api.serverBaseUrl, session: widget.api)))),
         _tile(
             Icons.category_outlined,
             'Kategorileri keşfet',

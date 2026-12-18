@@ -7,13 +7,13 @@ public sealed class ReservationService(IReservationRepository repository)
         Guid renterId,
         DateOnly startDate,
         DateOnly endDate,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, decimal? dailyPrice = null, decimal? deposit = null)
     {
         if (endDate < startDate) throw new ArgumentException("End date cannot be before start date.");
         if (await repository.HasConflictAsync(itemId, startDate, endDate, cancellationToken))
             throw new ReservationConflictException("The item is unavailable for the selected dates.");
 
-        var reservation = Reservation.Create(itemId, renterId, startDate, endDate);
+        var reservation = Reservation.Create(itemId, renterId, startDate, endDate, dailyPrice, deposit);
         await repository.AddAsync(reservation, cancellationToken);
         try { await repository.SaveChangesAsync(cancellationToken); }
         catch (Microsoft.EntityFrameworkCore.DbUpdateException exception)

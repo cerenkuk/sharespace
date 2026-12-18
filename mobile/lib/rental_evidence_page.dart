@@ -28,6 +28,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
   bool _busy = false;
   bool _loading = true;
   String? _status;
+  bool _isRenter = true;
+  String _title = "Eşya";
   String? _message;
   Map<String, dynamic>? _data;
   Map<String, dynamic>? _comparison;
@@ -56,6 +58,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
       if (mounted) {
         setState(() {
           _status = reservation['status'] as String;
+          _isRenter = reservation['isRenter'] as bool? ?? true;
+          _title = reservation['itemTitle'] as String? ?? 'Eşya';
           _data = data;
         });
       }
@@ -121,7 +125,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
           referenceUrl = _photoUrl(delivery.first);
         }
         path = await Navigator.of(context).push<String>(MaterialPageRoute(
-            builder: (_) => GuidedCapturePage(referenceUrl: referenceUrl)));
+            builder: (_) => GuidedCapturePage(
+                referenceUrl: referenceUrl, headers: _api.mediaHeaders)));
       } else {
         path = (await ImagePicker()
                 .pickImage(source: source, imageQuality: 85, maxWidth: 2000))
@@ -179,9 +184,10 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
     Future<Map<String, dynamic>?> select(dynamic photo, String title) =>
         Navigator.of(context).push<Map<String, dynamic>>(MaterialPageRoute(
           builder: (_) => ObjectRegionPage(
+            headers: _api.mediaHeaders,
             title: title,
             imageUrl:
-                '${_api.baseUrl}/api/demo/evidence/${widget.reservationId}/photos/${photo['id']}',
+                '${_api.baseUrl}/api/evidence/${widget.reservationId}/photos/${photo['id']}',
           ),
         ));
     final first = await select(before, '1/2 · Teslimde eşya alanı');
@@ -232,8 +238,9 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
 
   @override
   Widget build(BuildContext context) {
-    final canUpload =
-        !_loading && (_status == 'Approved' || _status == 'Active');
+    final canUpload = _isRenter &&
+        !_loading &&
+        (_status == 'Approved' || _status == 'Active');
     final canReport =
         !_loading && (_status == 'Active' || _status == 'Completed');
     final photos = (_data?['photos'] as List?) ?? [];
@@ -255,8 +262,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
             padding: const EdgeInsets.all(20),
             children: [
               Row(children: [
-                const Expanded(
-                    child: Text('Deneme eşyası',
+                Expanded(
+                    child: Text(_title,
                         style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w800,
@@ -398,7 +405,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                               ? 'Fotoğrafları incele'
                               : 'Alanları yeniden seç')),
                     ])),
-              if (_status == 'Approved' || _status == 'Active')
+              if (_isRenter && (_status == 'Approved' || _status == 'Active'))
                 SectionCard(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -497,15 +504,16 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
     final after = sorted.firstWhere((p) => p['purpose'] == 1);
     Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => PhotoReviewPage(
-              before: NetworkImage(_photoUrl(before)),
-              after: NetworkImage(_photoUrl(after)),
+              before:
+                  NetworkImage(_photoUrl(before), headers: _api.mediaHeaders),
+              after: NetworkImage(_photoUrl(after), headers: _api.mediaHeaders),
               beforeDate: friendlyDate(before['createdAtUtc'], time: true),
               afterDate: friendlyDate(after['createdAtUtc'], time: true),
             )));
   }
 
   String _photoUrl(dynamic photo) =>
-      '${_api.baseUrl}/api/demo/evidence/${widget.reservationId}/photos/${photo['id']}';
+      '${_api.baseUrl}/api/evidence/${widget.reservationId}/photos/${photo['id']}';
 
   void _showPhoto(dynamic photo) => showDialog<void>(
       context: context,
@@ -514,6 +522,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
             Flexible(
                 child: InteractiveViewer(
                     child: Image.network(_photoUrl(photo),
+                        headers: _api.mediaHeaders,
                         errorBuilder: (_, error, stack) => const Padding(
                             padding: EdgeInsets.all(24),
                             child: Text('Fotoğraf yüklenemedi.'))))),
@@ -559,6 +568,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
                   child: InkWell(
                       onTap: () => _showPhoto(photo),
                       child: Image.network(_photoUrl(photo),
+                          headers: _api.mediaHeaders,
                           height: 160,
                           fit: BoxFit.cover,
                           errorBuilder: (_, error, stack) => const SizedBox(

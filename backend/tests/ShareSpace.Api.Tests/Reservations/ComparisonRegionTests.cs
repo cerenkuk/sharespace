@@ -1,3 +1,7 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using ShareSpace.Api.Items;
+using ShareSpace.Api.Models;
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -32,6 +36,9 @@ public sealed class ComparisonRegionTests
         await database.Database.EnsureCreatedAsync();
         var reservation = Reservation.Create(Guid.Parse("00000000-0000-0000-0000-000000000001"),
             Guid.Parse("00000000-0000-0000-0000-000000000002"), new(2026, 12, 1), new(2026, 12, 2));
+        var owner = Guid.NewGuid();
+        database.Users.Add(new User { Id = owner, Email = "owner@test" });
+        database.Items.Add(new Item { Id = reservation.ItemId, OwnerId = owner, CategoryId = Guid.Parse("10000000-0000-0000-0000-000000000001"), Title = "Test" });
         database.Reservations.Add(reservation);
         var before = new RentalEvidence { ReservationId = reservation.Id, Purpose = VerificationPurpose.Delivery,
             StorageName = "before.png", ContentType = "image/png" };
@@ -46,7 +53,9 @@ public sealed class ComparisonRegionTests
             await File.WriteAllBytesAsync(Path.Combine(root, "uploads", "after.png"), [4, 5, 6]);
             var handler = new CaptureHandler();
             using var client = new HttpClient(handler) { BaseAddress = new Uri("http://comparison/") };
-            var controller = new DemoEvidenceController(database, new TestEnvironment(root), new ClientFactory(client));
+            var controller = new EvidenceController(database, new TestEnvironment(root), new ClientFactory(client), new ReservationAccess(database)) {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, owner.ToString()) }, "test")) } }
+            };
             var region = new ComparisonRegion(0.2, 0.1, 0.5, 0.7);
             var request = new ComparisonRequest(before.Id, after.Id, region, region);
             var result = await controller.Compare(reservation.Id, request, default);

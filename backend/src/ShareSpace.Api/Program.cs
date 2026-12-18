@@ -30,6 +30,7 @@ builder.Services.AddHttpClient("ai-assistant", client => {
 });
 builder.Services.AddScoped<IReservationRepository, EfReservationRepository>();
 builder.Services.AddScoped<ReservationService>();
+builder.Services.AddScoped<ReservationAccess>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ShareSpace.Api.Rentals.RentalVerificationService>();
 

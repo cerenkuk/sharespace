@@ -25,9 +25,7 @@ class _ReservationListPageState extends State<ReservationListPage> {
     _items = _load();
   }
 
-  Future<List<Map<String, dynamic>>> _load() =>
-      _api.list(const String.fromEnvironment('DEMO_RENTER_ID',
-          defaultValue: '00000000-0000-0000-0000-000000000002'));
+  Future<List<Map<String, dynamic>>> _load() => _api.list();
 
   Future<void> _refresh() async {
     if (!mounted) return;
@@ -61,7 +59,10 @@ class _ReservationListPageState extends State<ReservationListPage> {
               title: const Text('Rezervasyon detayı'),
               content: Text(
                   'Tarih: ${friendlyDate(item['startDate'])} – ${friendlyDate(item['endDate'])}\n'
-                  'Durum: ${_status(item['status'] as String)}\n\nRezervasyon no: ${item['id']}'),
+                  'Durum: ${_status(item['status'] as String)}\n'
+                  '${item['totalPrice'] is num ? 'Kiralama bedeli: ${(item['totalPrice'] as num).toStringAsFixed(2)} ₺\n' : ''}'
+                  '${item['agreedDepositAmount'] is num ? 'Depozito: ${(item['agreedDepositAmount'] as num).toStringAsFixed(2)} ₺\n' : ''}'
+                  '\nRezervasyon no: ${item['id']}'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context, false),
@@ -177,8 +178,11 @@ class _ReservationListPageState extends State<ReservationListPage> {
                                           const Icon(Icons.inventory_2_outlined,
                                               color: sharePrimary),
                                           const SizedBox(width: 8),
-                                          const Expanded(
-                                              child: Text('Deneme eşyası',
+                                          Expanded(
+                                              child: Text(
+                                                  item['itemTitle']
+                                                          as String? ??
+                                                      'Eşya',
                                                   style: TextStyle(
                                                       fontWeight:
                                                           FontWeight.w700))),
@@ -204,6 +208,7 @@ class _ReservationListPageState extends State<ReservationListPage> {
                                                     MaterialPageRoute(
                                                         builder: (_) =>
                                                             RentalEvidencePage(
+                                                                api: _api,
                                                                 reservationId:
                                                                     item['id']
                                                                         as String,

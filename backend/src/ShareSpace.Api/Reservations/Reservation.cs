@@ -9,10 +9,13 @@ public sealed class Reservation
     public Guid RenterId { get; private init; }
     public DateOnly StartDate { get; private init; }
     public DateOnly EndDate { get; private init; }
+    public decimal? AgreedDailyPrice { get; private init; }
+    public decimal? AgreedDepositAmount { get; private init; }
+    public decimal? TotalPrice { get; private init; }
     public ReservationStatus Status { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private init; }
 
-    public static Reservation Create(Guid itemId, Guid renterId, DateOnly startDate, DateOnly endDate)
+    public static Reservation Create(Guid itemId, Guid renterId, DateOnly startDate, DateOnly endDate, decimal? dailyPrice = null, decimal? deposit = null)
     {
         if (itemId == Guid.Empty) throw new ArgumentException("Item is required.", nameof(itemId));
         if (renterId == Guid.Empty) throw new ArgumentException("Renter is required.", nameof(renterId));
@@ -25,6 +28,9 @@ public sealed class Reservation
             RenterId = renterId,
             StartDate = startDate,
             EndDate = endDate,
+            AgreedDailyPrice = dailyPrice,
+            AgreedDepositAmount = deposit,
+            TotalPrice = dailyPrice * (endDate.DayNumber - startDate.DayNumber + 1),
             Status = ReservationStatus.Pending,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };

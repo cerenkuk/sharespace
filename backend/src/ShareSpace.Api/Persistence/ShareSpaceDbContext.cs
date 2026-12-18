@@ -53,6 +53,9 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
         var reservation = modelBuilder.Entity<Reservation>();
         reservation.ToTable("Reservations");
         reservation.HasKey(x => x.Id);
+        reservation.Property(x => x.AgreedDailyPrice).HasPrecision(12, 2);
+        reservation.Property(x => x.AgreedDepositAmount).HasPrecision(12, 2);
+        reservation.Property(x => x.TotalPrice).HasPrecision(20, 2);
         reservation.Property(x => x.ItemId).IsRequired();
         reservation.Property(x => x.RenterId).IsRequired();
         reservation.Property(x => x.StartDate).IsRequired();

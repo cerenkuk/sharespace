@@ -8,7 +8,7 @@ class ListApi extends ReservationApi {
   String status = 'Approved';
   int calls = 0;
   @override
-  Future<List<Map<String, dynamic>>> list(String renterId) async {
+  Future<List<Map<String, dynamic>>> list() async {
     calls++;
     return [
       {

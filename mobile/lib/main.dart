@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
@@ -65,6 +66,9 @@ class _ShareSpaceAppState extends State<ShareSpaceApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'ShareSpace',
+      locale: const Locale('tr', 'TR'),
+      supportedLocales: const [Locale('tr', 'TR'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
           colorSchemeSeed: const Color(0xff216b52), useMaterial3: true),
       home: home,
