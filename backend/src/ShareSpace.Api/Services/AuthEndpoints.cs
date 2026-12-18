@@ -1,3 +1,4 @@
+using ShareSpace.Api.Storage;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.Mail;
 using System.Security.Claims;
@@ -16,6 +17,14 @@ public static class AuthEndpoints
 {
 public static void MapAuthEndpoints(this WebApplication app)
 {
+app.MapGet("/uploads/profiles/{name}", async (string name, ShareSpaceDbContext db, IMediaStorage storage) =>
+{
+    if (name != Path.GetFileName(name) || !await db.UserProfiles.AnyAsync(x => x.PhotoUrl == "/uploads/profiles/" + name)) return Results.NotFound();
+    var bytes = await storage.ReadAsync("profiles/" + name);
+    if (bytes is null) return Results.NotFound();
+    var type = name.EndsWith(".png") ? "image/png" : name.EndsWith(".webp") ? "image/webp" : "image/jpeg";
+    return Results.File(bytes, type);
+});
 app.MapPost("/api/auth/register", async (RegisterRequest request, ShareSpaceDbContext db, IAuthService auth) =>
 {
     var validation = ValidateCredentials(request.Email, request.Password, request.FullName);
@@ -105,7 +114,7 @@ secured.MapPut("/me", async (ClaimsPrincipal principal, ProfileRequest request, 
     return Results.NoContent();
 });
 
-secured.MapPost("/me/photo", async (ClaimsPrincipal principal, IFormFile file, ShareSpaceDbContext db, IWebHostEnvironment environment, IConfiguration config) =>
+secured.MapPost("/me/photo", async (ClaimsPrincipal principal, IFormFile file, ShareSpaceDbContext db, IMediaStorage storage, IConfiguration config) =>
 {
     var allowedTypes = new[] { "image/jpeg", "image/png", "image/webp" };
     var maxBytes = config.GetValue<long?>("FileStorage:MaxPhotoBytes") ?? 5 * 1024 * 1024;
@@ -114,21 +123,20 @@ secured.MapPost("/me/photo", async (ClaimsPrincipal principal, IFormFile file, S
     if (profile is null) return Results.NotFound();
     var extension = file.ContentType.ToLowerInvariant() switch { "image/png" => ".png", "image/webp" => ".webp", _ => ".jpg" };
     var fileName = $"{Guid.NewGuid():N}{extension}";
-    var webRoot = environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
-    var fullPath = Path.Combine(webRoot, "uploads", "profiles", fileName);
-    Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-    await using (var stream = File.Create(fullPath)) await file.CopyToAsync(stream);
-    DeleteStoredPhoto(profile.PhotoUrl, webRoot);
+    using var data = new MemoryStream();
+    await file.CopyToAsync(data);
+    await storage.SaveAsync("profiles/" + fileName, data.ToArray(), file.ContentType);
+    await DeleteProfilePhoto(profile.PhotoUrl, storage);
     profile.PhotoUrl = $"/uploads/profiles/{fileName}";
     await db.SaveChangesAsync();
     return Results.Ok(new { photoUrl = profile.PhotoUrl });
 }).DisableAntiforgery();
 
-secured.MapDelete("/me/photo", async (ClaimsPrincipal principal, ShareSpaceDbContext db, IWebHostEnvironment environment) =>
+secured.MapDelete("/me/photo", async (ClaimsPrincipal principal, ShareSpaceDbContext db, IMediaStorage storage) =>
 {
     var profile = await db.UserProfiles.FindAsync(UserId(principal));
     if (profile is null) return Results.NotFound();
-    DeleteStoredPhoto(profile.PhotoUrl, environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"));
+    await DeleteProfilePhoto(profile.PhotoUrl, storage);
     profile.PhotoUrl = null;
     await db.SaveChangesAsync();
     return Results.NoContent();
@@ -185,13 +193,13 @@ static Guid UserId(ClaimsPrincipal principal) => Guid.Parse(principal.FindFirstV
 
 static object ToProfileResponse(User user) => new { user.Id, user.Email, user.Profile.FullName, user.Profile.Phone, user.Profile.Bio, user.Profile.PhotoUrl, Roles = user.Roles.Select(x => x.Role) };
 
-static void DeleteStoredPhoto(string? photoUrl, string webRoot)
+private static async Task DeleteProfilePhoto(string? url, IMediaStorage storage)
 {
-    if (string.IsNullOrWhiteSpace(photoUrl)) return;
-    var relative = photoUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-    var uploadsRoot = Path.GetFullPath(Path.Combine(webRoot, "uploads", "profiles"));
-    var candidate = Path.GetFullPath(Path.Combine(webRoot, relative));
-    if (candidate.StartsWith(uploadsRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate)) File.Delete(candidate);
+    const string prefix = "/uploads/profiles/";
+    if (url?.StartsWith(prefix, StringComparison.Ordinal) == true) {
+        var name = url[prefix.Length..];
+        if (name == Path.GetFileName(name)) await storage.DeleteAsync("profiles/" + name);
+    }
 }
 
 static async Task SendPasswordResetEmailAsync(IConfiguration config, string recipient, string token, int lifetimeMinutes)

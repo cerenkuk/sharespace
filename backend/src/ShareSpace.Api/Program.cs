@@ -1,3 +1,5 @@
+using Npgsql;
+using ShareSpace.Api.Storage;
 using ShareSpace.Api.Community;
 using ShareSpace.Api.Items;
 using System.IdentityModel.Tokens.Jwt;
@@ -22,8 +24,14 @@ builder.Services.AddHttpClient("image-comparison", client => {
     client.BaseAddress = new Uri(builder.Configuration["ImageComparison:BaseUrl"] ?? "http://localhost:8001/");
     client.Timeout = TimeSpan.FromSeconds(30);
 });
-builder.Services.AddDbContext<ShareSpaceDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("ShareSpace")));
+var databaseConnection = new NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("ShareSpace"));
+if (builder.Configuration["Database:Password"] is { Length: > 0 } databasePassword)
+    databaseConnection.Password = databasePassword;
+builder.Services.AddDbContext<ShareSpaceDbContext>(options => options.UseNpgsql(databaseConnection.ConnectionString));
+if (string.Equals(builder.Configuration["MediaStorage:Provider"], "Supabase", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddHttpClient<IMediaStorage, SupabaseMediaStorage>(c => c.Timeout = TimeSpan.FromSeconds(30));
+else
+    builder.Services.AddScoped<IMediaStorage, LocalMediaStorage>();
 builder.Services.AddScoped<ItemService>();
 builder.Services.AddHttpClient("ai-assistant", client => {
     client.BaseAddress = new Uri(builder.Configuration["AiAssistant:BaseUrl"] ?? "http://localhost:8002/");
@@ -84,7 +92,9 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
+// Render terminates TLS at its proxy; only local development redirects here.
+if (app.Environment.IsDevelopment()) app.UseHttpsRedirection();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "wwwroot"));
 app.UseStaticFiles();

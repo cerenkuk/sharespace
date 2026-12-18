@@ -1,3 +1,4 @@
+using ShareSpace.Api.Storage;
 using ShareSpace.Api.Community;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
@@ -9,8 +10,9 @@ namespace ShareSpace.Api.Items;
 public sealed class ItemService(
     ShareSpaceDbContext db,
     IHttpClientFactory httpClientFactory,
-    IWebHostEnvironment env)
+    IWebHostEnvironment env, IMediaStorage? media = null)
 {
+    private readonly IMediaStorage storage = media ?? new LocalMediaStorage(env);
     public async Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default)
     {
         return await db.Categories
@@ -240,9 +242,6 @@ public sealed class ItemService(
         if (files.Count == 0 || files.Count > 5)
             throw new ArgumentException("En az bir fotoğraf seçilmelidir.");
 
-        var uploadDir = Path.Combine(env.ContentRootPath, "uploads", "items");
-        Directory.CreateDirectory(uploadDir);
-
         var nextOrder = item.Images.Count == 0 ? 0 : item.Images.Max(i => i.DisplayOrder) + 1;
         var hasPrimary = item.Images.Any(i => i.IsPrimary);
 
@@ -256,13 +255,10 @@ public sealed class ItemService(
                 ?? throw new ArgumentException("Sadece geçerli JPEG veya PNG dosyaları yüklenebilir.");
 
             var storageName = $"{Guid.NewGuid():N}{ext}";
-            var fullPath = Path.Combine(uploadDir, storageName);
-
             stream.Position = 0;
-            await using (var target = File.Create(fullPath))
-            {
-                await stream.CopyToAsync(target, ct);
-            }
+            using var bytes = new MemoryStream();
+            await stream.CopyToAsync(bytes, ct);
+            await storage.SaveAsync("items/" + storageName, bytes.ToArray(), ext == ".png" ? "image/png" : "image/jpeg", ct);
 
             var isPrimary = !hasPrimary;
             hasPrimary = true;
@@ -531,3 +527,5 @@ public sealed class ItemService(
         return null;
     }
 }
+
+

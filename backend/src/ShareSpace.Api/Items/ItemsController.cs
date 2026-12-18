@@ -1,3 +1,4 @@
+using ShareSpace.Api.Storage;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -8,8 +9,9 @@ namespace ShareSpace.Api.Items;
 
 [ApiController]
 [Route("api")]
-public sealed class ItemsController(ItemService itemService, IWebHostEnvironment env, ShareSpaceDbContext db) : ControllerBase
+public sealed class ItemsController(ItemService itemService, IWebHostEnvironment env, ShareSpaceDbContext db, IMediaStorage? media = null) : ControllerBase
 {
+    private readonly IMediaStorage storage = media ?? new LocalMediaStorage(env);
     private Guid Actor => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
     private Guid? OptionalActor => User.Identity?.IsAuthenticated == true ? Actor : null;
 
@@ -110,12 +112,11 @@ public sealed class ItemsController(ItemService itemService, IWebHostEnvironment
         var actor = OptionalActor;
         if (!await db.ItemImages.AnyAsync(x => x.StorageName == storageName && x.Item != null && (x.Item.IsActive || x.Item.OwnerId == actor), ct)) return NotFound();
         var safeName = Path.GetFileName(storageName);
-        var fullPath = Path.Combine(env.ContentRootPath, "uploads", "items", safeName);
-        if (!System.IO.File.Exists(fullPath))
-            return NotFound();
+        var data = await storage.ReadAsync("items/" + safeName, ct);
+        if (data is null) return NotFound();
 
         var contentType = safeName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
-        return PhysicalFile(fullPath, contentType);
+        return File(data, contentType);
     }
 
     [Authorize]

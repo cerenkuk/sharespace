@@ -1,3 +1,4 @@
+using ShareSpace.Api.Storage;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -11,9 +12,9 @@ namespace ShareSpace.Api.Rentals;
 [ApiController, Authorize]
 [Route("api/evidence/{reservationId:guid}")]
 public sealed class EvidenceController(ShareSpaceDbContext database, IWebHostEnvironment environment,
-    IHttpClientFactory clients, ReservationAccess access) : ControllerBase
+    IHttpClientFactory clients, ReservationAccess access, IMediaStorage? media = null) : ControllerBase
 {
-    private string Root => Path.Combine(environment.ContentRootPath, "uploads");
+    private readonly IMediaStorage storage = media ?? new LocalMediaStorage(environment);
     private Guid Actor => ReservationAccess.Actor(User);
     private Task<bool> Allowed(Guid id, CancellationToken ct) => access.Participants(Actor).AnyAsync(x => x.Id == id, ct);
 
@@ -60,15 +61,14 @@ public sealed class EvidenceController(ShareSpaceDbContext database, IWebHostEnv
         if (reservation.Status != (purpose == VerificationPurpose.Delivery ? ReservationStatus.Approved : ReservationStatus.Active)) return Conflict();
         var photo = new RentalEvidence { ReservationId = reservationId, UploadedById = Actor, Purpose = purpose,
             StorageName = Guid.NewGuid().ToString("N") + (jpeg ? ".jpg" : ".png"), ContentType = jpeg ? "image/jpeg" : "image/png" };
-        Directory.CreateDirectory(Root);
-        var path = Path.Combine(Root, photo.StorageName);
+        var key = "evidence/" + photo.StorageName;
         try
         {
-            await System.IO.File.WriteAllBytesAsync(path, data, ct);
+            await storage.SaveAsync(key, data, photo.ContentType, ct);
             database.RentalEvidence.Add(photo);
             await database.SaveChangesAsync(ct);
         }
-        catch { System.IO.File.Delete(path); throw; }
+        catch { await storage.DeleteAsync(key, CancellationToken.None); throw; }
         return Ok(new { photo.Id, photo.Purpose });
     }
 
@@ -78,8 +78,8 @@ public sealed class EvidenceController(ShareSpaceDbContext database, IWebHostEnv
         if (!await Allowed(reservationId, ct)) return NotFound();
         var photo = await database.RentalEvidence.AsNoTracking().SingleOrDefaultAsync(x => x.Id == photoId && x.ReservationId == reservationId, ct);
         if (photo is null) return NotFound();
-        var path = Path.Combine(Root, photo.StorageName);
-        return System.IO.File.Exists(path) ? PhysicalFile(path, photo.ContentType) : NotFound();
+        var data = await storage.ReadAsync("evidence/" + photo.StorageName, ct);
+        return data is not null ? File(data, photo.ContentType) : NotFound();
     }
 
     [HttpPost("damage")]
@@ -109,13 +109,13 @@ public sealed class EvidenceController(ShareSpaceDbContext database, IWebHostEnv
         if (before is null || after is null) return BadRequest(new ProblemDetails { Title = "Delivery and return photos are required" });
         if (request is not null && (request.BeforePhotoId != before.Id || request.AfterPhotoId != after.Id))
             return Conflict(new ProblemDetails { Title = "Photos changed; select the regions again" });
-        var beforePath = Path.Combine(Root, before.StorageName);
-        var afterPath = Path.Combine(Root, after.StorageName);
-        if (!System.IO.File.Exists(beforePath) || !System.IO.File.Exists(afterPath))
+        var beforeData = await storage.ReadAsync("evidence/" + before.StorageName, ct);
+        var afterData = await storage.ReadAsync("evidence/" + after.StorageName, ct);
+        if (beforeData is null || afterData is null)
             return NotFound(new ProblemDetails { Title = "A recorded photo is missing from storage" });
         using var form = new MultipartFormDataContent();
-        form.Add(new ByteArrayContent(await System.IO.File.ReadAllBytesAsync(beforePath, ct)), "before", before.StorageName);
-        form.Add(new ByteArrayContent(await System.IO.File.ReadAllBytesAsync(afterPath, ct)), "after", after.StorageName);
+        form.Add(new ByteArrayContent(beforeData), "before", before.StorageName);
+        form.Add(new ByteArrayContent(afterData), "after", after.StorageName);
         if (request is not null) {
             var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
             form.Add(new StringContent(JsonSerializer.Serialize(request.Before, options)), "before_region");
