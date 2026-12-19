@@ -1,3 +1,5 @@
+import '../community/notification_page.dart';
+import '../community/community_chat.dart';
 import '../design/space_design.dart';
 import 'dart:async';
 import '../community/community_api.dart';
@@ -19,19 +21,25 @@ import '../reservation_api.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen(
-      {super.key, required this.api, required this.onLogout, this.itemApi});
+      {super.key,
+      required this.api,
+      required this.onLogout,
+      this.itemApi,
+      this.communityApi});
 
   final ApiClient api;
   final ItemApi? itemApi;
+  final CommunityApi? communityApi;
   final VoidCallback onLogout;
 
   @override
   State<HomeScreen> createState() => _HomeState();
 }
 
-class _HomeState extends State<HomeScreen> {
+class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
   late final ItemApi items = widget.itemApi ?? ItemApi(session: widget.api);
-  late final CommunityApi _pushApi = CommunityApi(session: widget.api);
+  late final CommunityApi _pushApi =
+      widget.communityApi ?? CommunityApi(session: widget.api);
   late final CommunityPush _push = CommunityPush(_pushApi, () {
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -39,6 +47,44 @@ class _HomeState extends State<HomeScreen> {
     }
   });
   late Future<List<ItemSummaryModel>> _discover;
+  Timer? _badgeTimer;
+  int _unread = 0;
+  int _messages = 0;
+  bool _badgesLoading = false;
+  Future<void> _refreshBadges() async {
+    if (_badgesLoading) return;
+    _badgesLoading = true;
+    try {
+      final result = await _pushApi.object('notifications/unread');
+      if (mounted) {
+        setState(() {
+          _unread = result['total'] as int? ?? 0;
+          _messages = result['messages'] as int? ?? 0;
+        });
+      }
+    } catch (_) {
+    } finally {
+      _badgesLoading = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshBadges());
+  }
+
+  Future<void> _openMessages() async {
+    try {
+      final me = profile?.id ?? (await _pushApi.object('me'))['id'] as String;
+      if (mounted) await open(ConversationPage(api: _pushApi, userId: me));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Sohbetler açılamadı. Tekrar dene.')));
+      }
+    }
+  }
+
   String _category = 'Tümü';
   String _keyword = '';
   int tab = 0;
@@ -48,37 +94,39 @@ class _HomeState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _discover = items.searchItems();
+    unawaited(_refreshBadges());
+    _badgeTimer =
+        Timer.periodic(const Duration(seconds: 15), (_) => _refreshBadges());
     load();
     unawaited(_push.restore());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _badgeTimer?.cancel();
     unawaited(_push.close());
-    _pushApi.close();
+    if (widget.communityApi == null) _pushApi.close();
     super.dispose();
   }
 
   Future<void> load() async {
     try {
-      final loadedProfile = await widget.api.me();
-      final loadedFavorites = await widget.api.favorites();
-      if (mounted) {
-        setState(() {
-          profile = loadedProfile;
-          favorites = loadedFavorites;
-        });
-      }
-    } catch (_) {
-      // The auth screen already handles login errors. The home page stays usable
-      // if an optional profile/favorites request temporarily fails.
-    }
+      final loaded = await widget.api.me();
+      if (mounted) setState(() => profile = loaded);
+    } catch (_) {}
+    try {
+      final loaded = await widget.api.favorites();
+      if (mounted) setState(() => favorites = loaded);
+    } catch (_) {}
   }
 
   Future<void> open(Widget page) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
     await load();
+    await _refreshBadges();
     if (mounted) setState(() => _discover = items.searchItems());
     await _push.restore();
   }
@@ -93,11 +141,35 @@ class _HomeState extends State<HomeScreen> {
     final pages = [_dashboard(), _favorites(), _profile()];
     return Scaffold(
       appBar: AppBar(
-          title: const Row(children: [
-        Icon(Icons.blur_on_rounded, color: spaceBlue),
-        SizedBox(width: 8),
-        Text('ShareSpace', style: TextStyle(fontWeight: FontWeight.w800))
-      ])),
+        titleSpacing: 0,
+        title: Row(children: [
+          Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                      colors: [spaceBlue, Color(0xff7954bd)]),
+                  borderRadius: BorderRadius.circular(11)),
+              child: const Icon(Icons.swap_horiz_rounded,
+                  color: Colors.white, semanticLabel: 'ShareSpace logosu')),
+          const SizedBox(width: 8),
+          const Expanded(
+              child: Text('ShareSpace',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19))),
+        ]),
+        actions: [
+          IconButton(
+              tooltip: 'Bildirimler',
+              onPressed: () => open(NotificationsPage(api: _pushApi)),
+              icon: Badge.count(
+                  count: _unread,
+                  isLabelVisible: _unread > 0,
+                  child: const Icon(Icons.notifications_outlined)))
+        ],
+      ),
       drawer: _drawer(),
       body: pages[tab],
       bottomNavigationBar: NavigationBar(
@@ -111,12 +183,12 @@ class _HomeState extends State<HomeScreen> {
             case 2:
               open(CreateItemPage(api: items));
             case 3:
-              open(CommunityEntry(session: widget.api));
+              _openMessages();
             case 4:
               setState(() => tab = 2);
           }
         },
-        destinations: const [
+        destinations: [
           NavigationDestination(
               icon: Icon(Icons.home_outlined), label: 'Ana sayfa'),
           NavigationDestination(
@@ -125,9 +197,20 @@ class _HomeState extends State<HomeScreen> {
               icon: Icon(Icons.add_circle_rounded, color: spaceBlue),
               label: 'Ekle'),
           NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline_rounded), label: 'Mesajlar'),
+              icon: Badge.count(
+                  count: _messages,
+                  isLabelVisible: _messages > 0,
+                  child: const Icon(Icons.chat_bubble_outline_rounded)),
+              label: 'Mesajlar'),
           NavigationDestination(
-              icon: Icon(Icons.person_outline), label: 'Profil'),
+              icon: CircleAvatar(
+                  radius: 14,
+                  foregroundImage: profile?.photoUrl?.isNotEmpty == true
+                      ? NetworkImage(
+                          widget.api.resolvePhotoUrl(profile!.photoUrl))
+                      : null,
+                  child: const Icon(Icons.person_outline, size: 22)),
+              label: 'Profil'),
         ],
       ),
     );
@@ -196,211 +279,246 @@ class _HomeState extends State<HomeScreen> {
                     api: widget.api, onLogout: widget.onLogout))),
           ]))));
 
-  Widget _menu(IconData icon, String title, VoidCallback action) => ListTile(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        tileColor: Colors.white.withValues(alpha: .48),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-        leading: Icon(icon, color: const Color(0xff3f5ba9)),
-        title: Text(title),
-        onTap: () {
-          Navigator.pop(context);
-          action();
-        },
+  Widget _menu(IconData icon, String title, VoidCallback action) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: [
+                BoxShadow(
+                    color: spaceBlue.withValues(alpha: .09),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4))
+              ]),
+          child: PressableCard(
+            color: Colors.white.withValues(alpha: .76),
+            onTap: () {
+              Navigator.pop(context);
+              action();
+            },
+            child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                          colors: [Color(0xffd4e6ff), Color(0xffe5d8fa)]),
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Icon(icon, color: const Color(0xff3f5ba9))),
+              title: Text(title,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              trailing: const Icon(Icons.chevron_right_rounded,
+                  color: Color(0xff7774a3)),
+            ),
+          ),
+        ),
       );
 
-  Widget _dashboard() =>
-      ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 28), children: [
-        Text('Merhaba, ${profile?.fullName.split(' ').first ?? 'hoş geldin'}',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
-        Text('Paylaş, keşfet, birlikte kullan.',
-            style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 14),
-        PressableCard(
-            color: const Color(0xffeee7fc),
-            onTap: () => open(AiAssistantPage(api: items)),
-            child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Row(children: [
-                  Container(
-                      padding: const EdgeInsets.all(13),
-                      decoration: BoxDecoration(
-                          color: const Color(0xff7954bd),
-                          borderRadius: BorderRadius.circular(18)),
-                      child: const Icon(Icons.auto_awesome_rounded,
-                          color: Colors.white, size: 27)),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text('Yapay zekâ asistanı',
-                            style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: spaceInk)),
-                        SizedBox(height: 5),
-                        Text('İhtiyacını anlat, uygun eşyaları bulalım.',
-                            style: TextStyle(fontSize: 12, height: 1.5)),
-                      ])),
-                  const Icon(Icons.arrow_outward_rounded,
-                      color: Color(0xff7954bd), size: 21),
-                ]))),
-        const SizedBox(height: 16),
-        TextField(
-            onChanged: (value) => setState(() => _keyword = value),
-            decoration: const InputDecoration(
-                hintText: 'Ne arıyorsun?',
-                prefixIcon: Icon(Icons.search_rounded),
-                suffixIcon: Icon(Icons.tune_rounded))),
-        const SizedBox(height: 16),
-        PressableCard(
-            color: const Color(0xff6264b7),
-            onTap: _explore,
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                  gradient: LinearGradient(colors: [
-                Color(0xff4e69b1),
-                Color(0xff7b5cae),
-                Color(0xff777b98)
-              ])),
-              child: Row(children: [
-                const Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text('Paylaşmanın gücü',
-                          style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: -.6)),
-                      SizedBox(height: 5),
-                      Text('İhtiyacın olanı keşfet.\nKullanmadığını paylaş.',
-                          style: TextStyle(
-                              color: Color(0xffedeaff),
-                              height: 1.5,
-                              fontSize: 13)),
-                      SizedBox(height: 12),
-                      Row(children: [
-                        Text('Keşfet',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700)),
-                        SizedBox(width: 8),
-                        Icon(Icons.arrow_forward_rounded,
-                            color: Colors.white, size: 18)
-                      ]),
-                    ])),
-                Container(
-                    width: 70,
-                    height: 78,
-                    decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .15),
-                        borderRadius: BorderRadius.circular(24)),
-                    child: const Icon(Icons.widgets_rounded,
-                        size: 48, color: Color(0xffe5e7ff))),
-              ]),
-            )),
-        const SizedBox(height: 20),
-        FutureBuilder<List<ItemSummaryModel>>(
-            future: _discover,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Padding(
-                    padding: EdgeInsets.all(30),
-                    child: Center(child: CircularProgressIndicator()));
-              }
-              if (snapshot.hasError) {
-                return Card(
-                    child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(children: [
-                          const Text('İlanlar şu an yüklenemedi.'),
-                          TextButton(
-                              onPressed: () => setState(
-                                  () => _discover = items.searchItems()),
-                              child: const Text('Yeniden dene'))
-                        ])));
-              }
-              final all = snapshot.data ?? [];
-              final categories = [
-                'Tümü',
-                ...all.map((x) => x.categoryName).toSet()
-              ];
-              final visible = all
-                  .where((x) =>
-                      (_category == 'Tümü' || x.categoryName == _category) &&
-                      '${x.title} ${x.categoryName} ${x.city}'
-                          .toLowerCase()
-                          .contains(_keyword.toLowerCase()))
-                  .take(8)
-                  .toList();
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                            children: categories
-                                .map((name) => Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: ChoiceChip(
-                                        label: Text(name),
-                                        selected: _category == name,
-                                        onSelected: (_) =>
-                                            setState(() => _category = name),
-                                        showCheckmark: false)))
-                                .toList())),
-                    const SizedBox(height: 18),
-                    Row(children: [
+  Widget _dashboard() => ListView(
+          key: const PageStorageKey('home-dashboard'),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          children: [
+            Text(
+                'Merhaba, ${profile?.fullName.split(' ').first ?? 'hoş geldin'}',
+                style:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text('Paylaş, keşfet, birlikte kullan.',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 14),
+            PressableCard(
+                color: const Color(0xffeee7fc),
+                onTap: () => open(AiAssistantPage(api: items)),
+                child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Row(children: [
+                      Container(
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                              color: const Color(0xff7954bd),
+                              borderRadius: BorderRadius.circular(18)),
+                          child: const Icon(Icons.auto_awesome_rounded,
+                              color: Colors.white, size: 27)),
+                      const SizedBox(width: 14),
                       const Expanded(
-                          child: Text('Keşfedilecek ilanlar',
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text('Yapay zekâ asistanı',
+                                style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    color: spaceInk)),
+                            SizedBox(height: 5),
+                            Text('İhtiyacını anlat, uygun eşyaları bulalım.',
+                                style: TextStyle(fontSize: 12, height: 1.5)),
+                          ])),
+                      const Icon(Icons.arrow_outward_rounded,
+                          color: Color(0xff7954bd), size: 21),
+                    ]))),
+            const SizedBox(height: 16),
+            TextField(
+                onChanged: (value) => setState(() => _keyword = value),
+                decoration: const InputDecoration(
+                    hintText: 'Ne arıyorsun?',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    suffixIcon: Icon(Icons.tune_rounded))),
+            const SizedBox(height: 16),
+            PressableCard(
+                color: const Color(0xff6264b7),
+                onTap: _explore,
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [
+                    Color(0xff4e69b1),
+                    Color(0xff7b5cae),
+                    Color(0xff777b98)
+                  ])),
+                  child: Row(children: [
+                    const Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text('Paylaşmanın gücü',
                               style: TextStyle(
-                                  fontSize: 20,
+                                  fontSize: 22,
                                   fontWeight: FontWeight.w800,
-                                  color: spaceInk))),
-                      TextButton(onPressed: _explore, child: const Text('Tümü'))
-                    ]),
-                    const SizedBox(height: 10),
-                    if (visible.isEmpty)
-                      const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
+                                  color: Colors.white,
+                                  letterSpacing: -.6)),
+                          SizedBox(height: 5),
+                          Text(
+                              'İhtiyacın olanı keşfet.\nKullanmadığını paylaş.',
+                              style: TextStyle(
+                                  color: Color(0xffedeaff),
+                                  height: 1.5,
+                                  fontSize: 13)),
+                          SizedBox(height: 12),
+                          Row(children: [
+                            Text('Keşfet',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700)),
+                            SizedBox(width: 8),
+                            Icon(Icons.arrow_forward_rounded,
+                                color: Colors.white, size: 18)
+                          ]),
+                        ])),
+                    Container(
+                        width: 70,
+                        height: 78,
+                        decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .15),
+                            borderRadius: BorderRadius.circular(24)),
+                        child: const Icon(Icons.widgets_rounded,
+                            size: 48, color: Color(0xffe5e7ff))),
+                  ]),
+                )),
+            const SizedBox(height: 20),
+            FutureBuilder<List<ItemSummaryModel>>(
+                future: _discover,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Padding(
+                        padding: EdgeInsets.all(30),
+                        child: Center(child: CircularProgressIndicator()));
+                  }
+                  if (snapshot.hasError) {
+                    return Card(
+                        child: Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Column(children: [
+                              const Text('İlanlar şu an yüklenemedi.'),
+                              TextButton(
+                                  onPressed: () => setState(
+                                      () => _discover = items.searchItems()),
+                                  child: const Text('Yeniden dene'))
+                            ])));
+                  }
+                  final all = snapshot.data ?? [];
+                  final categories = [
+                    'Tümü',
+                    ...all.map((x) => x.categoryName).toSet()
+                  ];
+                  final visible = all
+                      .where((x) =>
+                          (_category == 'Tümü' ||
+                              x.categoryName == _category) &&
+                          '${x.title} ${x.categoryName} ${x.city}'
+                              .toLowerCase()
+                              .contains(_keyword.toLowerCase()))
+                      .take(8)
+                      .toList();
+                  return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                                children: categories
+                                    .map((name) => Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 8),
+                                        child: ChoiceChip(
+                                            label: Text(name),
+                                            selected: _category == name,
+                                            onSelected: (_) => setState(
+                                                () => _category = name),
+                                            showCheckmark: false)))
+                                    .toList())),
+                        const SizedBox(height: 18),
+                        Row(children: [
+                          const Expanded(
+                              child: Text('Keşfedilecek ilanlar',
+                                  style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      color: spaceInk))),
+                          TextButton(
+                              onPressed: _explore, child: const Text('Tümü'))
+                        ]),
+                        const SizedBox(height: 10),
+                        if (visible.isEmpty)
+                          const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 24),
+                              child: Text(
+                                  'Aramana uygun ilan yok. Farklı bir kelime deneyebilirsin.')),
+                        LayoutBuilder(builder: (context, box) {
+                          final width = box.maxWidth < 300 ||
+                                  MediaQuery.textScalerOf(context).scale(1) >
+                                      1.3
+                              ? box.maxWidth
+                              : (box.maxWidth - 12) / 2;
+                          return Wrap(
+                              spacing: 12,
+                              runSpacing: 12,
+                              children: visible
+                                  .map((item) => SizedBox(
+                                      width: width, child: _listing(item)))
+                                  .toList());
+                        }),
+                      ]);
+                }),
+            const SizedBox(height: 20),
+            PressableCard(
+                onTap: () => open(CreateItemPage(api: items)),
+                child: const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Row(children: [
+                      Icon(Icons.add_box_outlined, color: spaceBlue),
+                      SizedBox(width: 12),
+                      Expanded(
                           child: Text(
-                              'Aramana uygun ilan yok. Farklı bir kelime deneyebilirsin.')),
-                    LayoutBuilder(builder: (context, box) {
-                      final width = box.maxWidth < 280
-                          ? box.maxWidth
-                          : (box.maxWidth - 12) / 2;
-                      return Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: visible
-                              .map((item) =>
-                                  SizedBox(width: width, child: _listing(item)))
-                              .toList());
-                    }),
-                  ]);
-            }),
-        const SizedBox(height: 20),
-        PressableCard(
-            onTap: () => open(CreateItemPage(api: items)),
-            child: const Padding(
-                padding: EdgeInsets.all(18),
-                child: Row(children: [
-                  Icon(Icons.add_box_outlined, color: spaceBlue),
-                  SizedBox(width: 12),
-                  Expanded(
-                      child: Text(
-                          'Eşyana yeni bir hikâye yaz.\nİlk ilanını ekle.',
-                          style: TextStyle(fontWeight: FontWeight.w600))),
-                  Icon(Icons.arrow_outward_rounded, size: 20)
-                ]))),
-      ]);
+                              'Eşyana yeni bir hikâye yaz.\nİlk ilanını ekle.',
+                              style: TextStyle(fontWeight: FontWeight.w600))),
+                      Icon(Icons.arrow_outward_rounded, size: 20)
+                    ]))),
+          ]);
 
   Widget _listing(ItemSummaryModel item) => PressableCard(
-      onTap: () => open(ItemDetailPage(itemId: item.id)),
+      onTap: () => open(ItemDetailPage(itemId: item.id, api: items)),
       child: Padding(
           padding: const EdgeInsets.all(10),
           child:
@@ -419,22 +537,26 @@ class _HomeState extends State<HomeScreen> {
                                 errorBuilder: (_, error, stack) =>
                                     _itemPlaceholder(item))))),
             const SizedBox(height: 10),
-            if (item.description.startsWith('[DEMO]'))
-              const Padding(
-                  padding: EdgeInsets.only(bottom: 5),
-                  child: Text('DEMO İLAN',
-                      style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1,
-                          color: Color(0xff7954bd)))),
-            Text(item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: spaceInk)),
+            SizedBox(
+                height: 20 * MediaQuery.textScalerOf(context).scale(1),
+                child: Text(
+                    item.description.startsWith('[DEMO]')
+                        ? 'DEMO İLAN'
+                        : 'PAYLAŞIMDA',
+                    style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                        color: Color(0xff7954bd)))),
+            SizedBox(
+                height: 42 * MediaQuery.textScalerOf(context).scale(1),
+                child: Text(item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: spaceInk))),
             const SizedBox(height: 4),
             Text(item.city,
                 maxLines: 1,

@@ -1,3 +1,10 @@
+import 'package:flutter/services.dart';
+import 'services/device_bridge.dart';
+import 'item_reviews_section.dart';
+import 'availability.dart';
+import 'share_ui.dart';
+import 'community/community_api.dart';
+import 'community/community_chat.dart';
 import 'create_reservation_page.dart';
 import 'reservation_api.dart';
 import 'package:flutter/material.dart';
@@ -18,11 +25,92 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
   ItemDetailModel? _item;
   bool _loading = true;
   String? _error;
+  bool _favorite = false;
+  bool _favoriteBusy = false;
+  bool _chatBusy = false;
+  String? _myId;
+  Future<void> _share() async {
+    final url = '${_api.baseUrl}/ilan/${widget.itemId}';
+    try {
+      await DeviceBridge.shareListing(_item?.title ?? 'ShareSpace ilanı', url);
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('İlan bağlantısı kopyalandı.')));
+      }
+    }
+  }
+
+  Future<void> _loadActions() async {
+    try {
+      final favorites = await _api.session.favorites();
+      final me = await _api.session.me();
+      if (mounted) {
+        setState(() {
+          _favorite = favorites.contains(widget.itemId);
+          _myId = me.id;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFavorite() async {
+    setState(() => _favoriteBusy = true);
+    try {
+      await _api.session.toggleFavorite(widget.itemId, !_favorite);
+      if (mounted) setState(() => _favorite = !_favorite);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Favori güncellenemedi. Tekrar dene.')));
+      }
+    } finally {
+      if (mounted) setState(() => _favoriteBusy = false);
+    }
+  }
+
+  Future<void> _messageOwner() async {
+    final item = _item;
+    if (item == null || _chatBusy) return;
+    setState(() => _chatBusy = true);
+    final community =
+        CommunityApi(session: _api.session, baseUrl: _api.baseUrl);
+    try {
+      final me = await community.object('me');
+      if (me['id'] == item.ownerId) return;
+      final conversation = await community.request('conversations',
+          method: 'POST', body: {'peerId': item.ownerId}) as Json;
+      final people = await community.list('people');
+      final owner = people.where((p) => p['id'] == item.ownerId).firstOrNull;
+      if (mounted) {
+        await Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => CommunityChat(
+                    api: community,
+                    id: conversation['id'] as String,
+                    name: owner?['name'] as String? ?? 'İlan sahibi',
+                    userId: me['id'] as String,
+                    initialDraft:
+                        'Merhaba, ${item.title} ilanınız hakkında bilgi almak istiyorum.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Sohbet açılamadı. Tekrar dene.')));
+      }
+    } finally {
+      community.close();
+      if (mounted) setState(() => _chatBusy = false);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadActions();
   }
 
   Future<void> _load() async {
@@ -50,7 +138,21 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
   Widget build(BuildContext context) {
     final item = _item;
     return Scaffold(
-      appBar: AppBar(title: Text(item?.title ?? 'İlan Detayı')),
+      appBar: AppBar(
+          title: Text(item?.title ?? 'İlan Detayı',
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            IconButton(
+                tooltip: 'İlanı paylaş',
+                onPressed: item == null ? null : _share,
+                icon: const Icon(Icons.share_outlined)),
+            IconButton(
+                tooltip: _favorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
+                onPressed:
+                    item == null || _favoriteBusy ? null : _toggleFavorite,
+                icon: Icon(_favorite ? Icons.favorite : Icons.favorite_border,
+                    color: _favorite ? Colors.pink : null)),
+          ]),
       bottomNavigationBar: item == null
           ? null
           : SafeArea(
@@ -68,7 +170,10 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                                 MaterialPageRoute(
                                     builder: (_) => CreateReservationPage(
                                         api: ReservationApi(
-                                            baseUrl: _api.baseUrl),
+                                            baseUrl: _api.baseUrl,
+                                            session: _api.session),
+                                        itemApi: _api,
+                                        blockedDates: item.blockedDates,
                                         itemId: item.id,
                                         itemName: item.title)))
                             : null,
@@ -132,6 +237,15 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                                     size: 48)),
                           ),
                         const SizedBox(height: 16),
+                        if (_myId != item.ownerId) ...[
+                          OutlinedButton.icon(
+                              onPressed: _chatBusy ? null : _messageOwner,
+                              icon: const Icon(Icons.chat_bubble_outline),
+                              label: Text(_chatBusy
+                                  ? 'Sohbet açılıyor…'
+                                  : 'İlan sahibine mesaj gönder')),
+                          const SizedBox(height: 12),
+                        ],
                         Wrap(
                           spacing: 8,
                           children: [
@@ -196,6 +310,29 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                             ? 'Açıklama girilmemiş.'
                             : item.description),
                         const SizedBox(height: 18),
+                        Card(
+                            child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('Müsaitlik',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w800)),
+                                      const SizedBox(height: 8),
+                                      Text(nextAvailableDay(
+                                                  item.blockedDates) ==
+                                              istanbulToday()
+                                          ? 'Bugün müsait'
+                                          : 'İlk müsait gün: ${friendlyDate(nextAvailableDay(item.blockedDates).toIso8601String())}'),
+                                      const SizedBox(height: 6),
+                                      const Text(
+                                          'Aşağıdaki dolu/kapalı aralıklar dışındaki ileri tarihler için talep gönderebilirsin. Başlangıç ve iade günleri dahildir.'),
+                                    ]))),
+                        const SizedBox(height: 12),
+                        ItemReviewsSection(api: _api, itemId: item.id),
+                        const SizedBox(height: 16),
                         Text('Dolu / Kapalı Tarihler',
                             style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 6),

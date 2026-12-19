@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'notification_page.dart';
 import '../services/api_client.dart';
 import 'package:flutter/material.dart';
 
@@ -68,6 +70,36 @@ class _CommunityHomeState extends State<CommunityHome> {
       );
     }
   });
+  int unread = 0;
+  int messages = 0;
+  Timer? _badgeTimer;
+  @override
+  void initState() {
+    super.initState();
+    _refreshBadges();
+    _badgeTimer =
+        Timer.periodic(const Duration(seconds: 15), (_) => _refreshBadges());
+  }
+
+  Future<void> _refreshBadges() async {
+    try {
+      final counts = await widget.api.object('notifications/unread');
+      if (mounted) {
+        setState(() {
+          unread = counts['total'] as int? ?? 0;
+          messages = counts['messages'] as int? ?? 0;
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _badgeTimer?.cancel();
+    unawaited(_push.close());
+    super.dispose();
+  }
+
   bool _closed = false;
   bool _closing = false;
 
@@ -122,50 +154,27 @@ class _CommunityHomeState extends State<CommunityHome> {
           borderRadius: BorderRadius.circular(22),
           side: const BorderSide(color: Color(0xffccc5eb))),
       child: ListTile(
-        leading: Icon(icon),
+        leading: Badge.count(
+            count: title == 'Bildirimler' ? unread : messages,
+            isLabelVisible: (title == 'Bildirimler'
+                    ? unread
+                    : title == 'Sohbetler'
+                        ? messages
+                        : 0) >
+                0,
+            child: Icon(icon)),
         title: Text(title),
         trailing: const Icon(Icons.chevron_right),
         onTap: _closing
             ? null
-            : () => Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => page)),
+            : () async {
+                await Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => page));
+                await _refreshBadges();
+              },
       ));
 
-  Widget _notifications() => CommunityDataPage<List<Json>>(
-        title: 'Bildirimler',
-        load: () => widget.api.list('notifications'),
-        content: (context, rows, refresh) => [
-          OutlinedButton(
-            onPressed: () => communityAction(context, () async {
-              await _push.enable();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Telefon bildirimleri etkinleştirildi.')),
-                );
-              }
-            }),
-            child: const Text('Telefon bildirimlerini etkinleştir'),
-          ),
-          if (rows.isEmpty) const ListTile(title: Text('Henüz bildirim yok.')),
-          for (final row in rows)
-            ListTile(
-              leading: Icon(row['readAt'] == null
-                  ? Icons.mark_email_unread_outlined
-                  : Icons.drafts_outlined),
-              title: Text(row['title'] as String),
-              subtitle: Text(communityDate(context, row['createdAt'])),
-              onTap: row['readAt'] == null
-                  ? () => communityAction(context, () async {
-                        await widget.api.request(
-                            'notifications/${row['id']}/read',
-                            method: 'PUT');
-                        refresh();
-                      })
-                  : null,
-            ),
-        ],
-      );
+  Widget _notifications() => NotificationsPage(api: widget.api);
 
   Widget _reviews() => CommunityDataPage<(List<Json>, List<Json>)>(
         title: 'Değerlendirmeler',

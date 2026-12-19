@@ -17,7 +17,10 @@ public sealed class ReservationsController(ReservationService service, ShareSpac
         if (item is null) return NotFound();
         if (item.OwnerId == Actor) return BadRequest(new { message = "Kendi ilanınızı kiralayamazsınız." });
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
-        if (request.StartDate < today || request.EndDate < request.StartDate) return BadRequest(new { message = "Geçersiz kiralama tarihleri." });
+        if (request.StartDate < today) return BadRequest(new { message = "Geçmiş tarihler için rezervasyon yapılamaz." });
+        if (request.EndDate < request.StartDate) return BadRequest(new { message = "Geçersiz kiralama tarihleri." });
+        if (request.ExpectedDailyPrice is decimal expectedDaily && expectedDaily != item.DailyPrice || request.ExpectedDepositAmount is decimal expectedDeposit && expectedDeposit != item.DepositAmount)
+            return Conflict(new { message = "İlanın ücreti değişti. Güncel özeti kontrol edip yeniden onaylayın." });
         if (await db.ItemAvailability.AnyAsync(x => x.ItemId == item.Id && x.IsBlocked && x.StartDate <= request.EndDate && request.StartDate <= x.EndDate, ct)) return Conflict();
         try {
             var reservation = await service.CreateAsync(item.Id, Actor, request.StartDate, request.EndDate, ct, item.DailyPrice, item.DepositAmount);
@@ -50,7 +53,7 @@ public sealed class ReservationsController(ReservationService service, ShareSpac
         catch (InvalidOperationException e) { return Conflict(new ProblemDetails { Title = "Invalid status transition", Detail = e.Message }); }
     }
 }
-public sealed record CreateReservationRequest(Guid ItemId, DateOnly StartDate, DateOnly EndDate);
+public sealed record CreateReservationRequest(Guid ItemId, DateOnly StartDate, DateOnly EndDate, decimal? ExpectedDailyPrice = null, decimal? ExpectedDepositAmount = null);
 public sealed record ReservationResponse(Guid Id, Guid ItemId, Guid RenterId, DateOnly StartDate, DateOnly EndDate, string Status,
     string ItemTitle, bool IsRenter, decimal? AgreedDailyPrice, decimal? AgreedDepositAmount, decimal? TotalPrice)
 {

@@ -168,7 +168,7 @@ secured.MapDelete("/favorites/{itemId:guid}", async (Guid itemId, ClaimsPrincipa
 secured.MapGet("/rental-history", async (ClaimsPrincipal principal, ShareSpaceDbContext db) =>
 {
     var id = UserId(principal);
-    return Results.Ok(await db.Reservations.Where(x => x.RenterId == id)
+    return Results.Ok(await db.Reservations.Where(x => x.RenterId == id || db.Items.Any(i => i.Id == x.ItemId && i.OwnerId == id))
         .OrderByDescending(x => x.StartDate)
         .Select(x => new { x.Id, x.ItemId, ItemTitle = db.Items.Where(i => i.Id == x.ItemId).Select(i => i.Title).FirstOrDefault() ?? "", StartDate = x.StartDate, EndDate = x.EndDate, Status = x.Status.ToString() }).ToListAsync());
 });

@@ -1,3 +1,4 @@
+import 'design/responsive_form_row.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -122,6 +123,9 @@ class _MyItemsPageState extends State<MyItemsPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+          contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
           title: const Text('İlanı Düzenle'),
           content: SizedBox(
             width: 460,
@@ -173,7 +177,7 @@ class _MyItemsPageState extends State<MyItemsPage> {
                                     },
                               icon: const Icon(
                                   Icons.add_photo_alternate_outlined),
-                              label: const Text('Fotoğraf Ekle / Değiştir'),
+                              label: const Text('Fotoğraf seç'),
                             ),
                             if (pickedPaths.isNotEmpty)
                               Padding(
@@ -206,6 +210,7 @@ class _MyItemsPageState extends State<MyItemsPage> {
                   const SizedBox(height: 12),
                   if (_categories.isNotEmpty)
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: selectedCategoryId,
                       decoration: const InputDecoration(
                         labelText: 'Kategori',
@@ -213,7 +218,10 @@ class _MyItemsPageState extends State<MyItemsPage> {
                       ),
                       items: _categories
                           .map((c) => DropdownMenuItem(
-                              value: c.id, child: Text(c.name)))
+                              value: c.id,
+                              child: Text(c.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis)))
                           .toList(),
                       onChanged: (val) {
                         if (val != null) {
@@ -231,18 +239,22 @@ class _MyItemsPageState extends State<MyItemsPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  ResponsiveFormRow(
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: selectedCondition,
                           decoration: const InputDecoration(
                             labelText: 'Kondisyon',
                             border: OutlineInputBorder(),
                           ),
                           items: conditions
-                              .map((c) =>
-                                  DropdownMenuItem(value: c, child: Text(c)))
+                              .map((c) => DropdownMenuItem(
+                                  value: c,
+                                  child: Text(c,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis)))
                               .toList(),
                           onChanged: (val) {
                             if (val != null) {
@@ -257,7 +269,7 @@ class _MyItemsPageState extends State<MyItemsPage> {
                           controller: ageCtrl,
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: 'Kullanım (Ay)',
+                            labelText: 'Kullanım (ay)',
                             border: OutlineInputBorder(),
                           ),
                         ),
@@ -265,7 +277,7 @@ class _MyItemsPageState extends State<MyItemsPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  ResponsiveFormRow(
                     children: [
                       Expanded(
                         child: TextField(
@@ -291,7 +303,7 @@ class _MyItemsPageState extends State<MyItemsPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  ResponsiveFormRow(
                     children: [
                       Expanded(
                         child: TextField(
@@ -516,8 +528,10 @@ class _MyItemsPageState extends State<MyItemsPage> {
                                       ],
                                     ),
                                     const Divider(height: 20),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
+                                    Wrap(
+                                      alignment: WrapAlignment.end,
+                                      spacing: 8,
+                                      runSpacing: 8,
                                       children: [
                                         OutlinedButton.icon(
                                           onPressed: () =>

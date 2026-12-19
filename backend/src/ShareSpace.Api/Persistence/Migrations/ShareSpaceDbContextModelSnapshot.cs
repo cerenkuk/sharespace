@@ -174,6 +174,25 @@ namespace ShareSpace.Api.Persistence.Migrations
                     b.ToTable("Notifications", (string)null);
                 });
 
+            modelBuilder.Entity("ShareSpace.Api.Community.NotificationPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Messages")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Reminders")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Rentals")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("NotificationPreferences", (string)null);
+                });
+
             modelBuilder.Entity("ShareSpace.Api.Community.PushDevice", b =>
                 {
                     b.Property<string>("Id")
@@ -917,6 +936,15 @@ namespace ShareSpace.Api.Persistence.Migrations
                     b.HasOne("ShareSpace.Api.Models.User", null)
                         .WithMany()
                         .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ShareSpace.Api.Community.NotificationPreference", b =>
+                {
+                    b.HasOne("ShareSpace.Api.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("ShareSpace.Api.Community.NotificationPreference", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

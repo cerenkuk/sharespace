@@ -1,3 +1,7 @@
+import '../community/community_api.dart';
+import '../community/notification_preferences_page.dart';
+import '../rental_detail_page.dart';
+import '../share_ui.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -134,8 +138,14 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
                   leading: const Icon(Icons.inventory_2_outlined),
                   title: Text(item['itemTitle']?.toString() ?? 'İlan'),
                   subtitle: Text(
-                      '${item['startDate'] ?? '-'} - ${item['endDate'] ?? '-'}'),
-                  trailing: Text(item['status']?.toString() ?? ''),
+                      '${friendlyDate(item['startDate'])} – ${friendlyDate(item['endDate'])}\n${rentalStatusLabel(item['status']?.toString() ?? '')}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  isThreeLine: true,
+                  onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => RentalDetailPage(
+                              id: item['id'] as String, session: widget.api))),
                 ),
               );
             },
@@ -172,6 +182,23 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          Card(
+              child: ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: const Text('Bildirim tercihleri'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final community = CommunityApi(session: api);
+                    try {
+                      await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  NotificationPreferencesPage(api: community)));
+                    } finally {
+                      community.close();
+                    }
+                  })),
           Card(
             child: ListTile(
               leading: const Icon(Icons.logout),

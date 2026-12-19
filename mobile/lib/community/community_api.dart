@@ -17,6 +17,7 @@ class CommunityApi {
         baseUrl = baseUrl ?? (session ?? ApiClient()).serverBaseUrl;
   final String baseUrl;
   final ApiClient _session;
+  ApiClient get session => _session;
   final http.Client _client;
   Future<Map<String, String>> _headers() => _session.authorizationHeaders();
   void close() => _client.close();

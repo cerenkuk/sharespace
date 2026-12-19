@@ -83,6 +83,38 @@ public sealed class CommunityIntegrationTests
     }
 
     [Fact]
+    public async Task NotificationTargetsAndConversationReadAreScopedToTheRecipientAndConversation()
+    {
+        using var w = new World(); await w.Init();
+        var conversation = await w.Conversation();
+        var messageId = Guid.NewGuid();
+        await w.Owner.PostAsJsonAsync($"/api/community/conversations/{conversation}/messages", new { messageId, body = "Hedef mesaj" });
+        var notifications = await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications");
+        var notification = Assert.Single(notifications.EnumerateArray());
+        Assert.Equal(conversation, notification.GetProperty("conversationId").GetGuid());
+        Assert.Equal(messageId, notification.GetProperty("messageId").GetGuid());
+        Assert.Equal(1, (await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications/unread")).GetProperty("messages").GetInt32());
+        using (var scope = w.Factory.Services.CreateScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
+            var target = await db.Set<Message>().SingleAsync(x => x.Id == messageId);
+            for (var i = 1; i <= 60; i++) db.Add(new Message { ConversationId = conversation, SenderId = w.OwnerId, Body = $"Sonraki {i}", CreatedAt = target.CreatedAt.AddSeconds(i) });
+            await db.SaveChangesAsync();
+        }
+        var recent = await w.Renter.GetFromJsonAsync<JsonElement>($"/api/community/conversations/{conversation}/messages");
+        Assert.DoesNotContain(recent.EnumerateArray(), x => x.GetProperty("id").GetGuid() == messageId);
+        var page = await w.Renter.GetFromJsonAsync<JsonElement>($"/api/community/conversations/{conversation}/messages?aroundId={messageId}");
+        Assert.Contains(page.EnumerateArray(), x => x.GetProperty("id").GetGuid() == messageId);
+        Assert.InRange(page.GetArrayLength(), 1, 50);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Stranger.GetAsync($"/api/community/conversations/{conversation}/messages?aroundId={messageId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Stranger.PutAsJsonAsync($"/api/community/conversations/{conversation}/read", new { lastMessageId = messageId })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Renter.PutAsJsonAsync($"/api/community/conversations/{conversation}/read", new { lastMessageId = messageId })).StatusCode);
+        Assert.Equal(0, (await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications/unread")).GetProperty("messages").GetInt32());
+        var rental = await w.Reserve();
+        var rentalRows = await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications");
+        Assert.Contains(rentalRows.EnumerateArray(), x => x.GetProperty("reservationId").ValueKind == JsonValueKind.String && x.GetProperty("reservationId").GetGuid() == rental);
+    }
+
+    [Fact]
     public async Task ReviewsTrustAndSustainabilityUseCompletedRealRentals()
     {
         using var w = new World(); await w.Init(); var pending = await w.Reserve();
@@ -118,6 +150,83 @@ public sealed class CommunityIntegrationTests
         using var check = w.Factory.Services.CreateScope(); var database = check.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
         Assert.Equal(3, await database.Set<SustainabilityRecord>().CountAsync());
         Assert.Equal(w.OwnerId, (await database.Set<TrustScore>().SingleAsync(x => x.Id == w.OwnerId)).Id);
+    }
+
+    [Fact]
+    public async Task ListingReviewsShowOnlyRentersOfCompletedRentals()
+    {
+        using var w = new World(); await w.Init(); var pendingId = await w.Reserve();
+        using (var scope = w.Factory.Services.CreateScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
+            var completed = Reservation.Create(w.Item, w.RenterId, w.Start, w.Start.AddDays(1));
+            completed.Approve(); completed.StartRental(); completed.CompleteRental(); db.Add(completed);
+            db.Add(new Review { ReservationId = completed.Id, AuthorId = w.RenterId, RecipientId = w.OwnerId, Stars = 5, Comment = "Bu ilana ait kiracı yorumu" });
+            db.Add(new Review { ReservationId = completed.Id, AuthorId = w.OwnerId, RecipientId = w.RenterId, Stars = 2, Comment = "Kiracının değerlendirmesi, ilan yorumu değil" });
+            db.Add(new Review { ReservationId = pendingId, AuthorId = w.RenterId, RecipientId = w.OwnerId, Stars = 1, Comment = "Tamamlanmamış eski kayıt" });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await w.Guest.GetAsync($"/api/items/{w.Item}/reviews")).StatusCode);
+        var data = await w.Stranger.GetFromJsonAsync<JsonElement>($"/api/items/{w.Item}/reviews");
+        Assert.Equal(1, data.GetProperty("count").GetInt32());
+        Assert.Equal(5, data.GetProperty("averageStars").GetDouble());
+        Assert.Equal("Bu ilana ait kiracı yorumu", Assert.Single(data.GetProperty("reviews").EnumerateArray()).GetProperty("comment").GetString());
+        Assert.DoesNotContain("@test.com", data.GetRawText());
+        Assert.False(data.GetProperty("hasMore").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Renter.GetAsync($"/api/items/{Guid.NewGuid()}/reviews")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Renter.GetAsync($"/api/items/{w.Item}/reviews?page=-1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task PhonePreferencesArePrivateAndDoNotDeleteInAppNotifications()
+    {
+        using var w = new World(); await w.Init();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await w.Guest.GetAsync("/api/community/notification-preferences")).StatusCode);
+        Assert.True((await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notification-preferences")).GetProperty("messages").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Renter.PutAsJsonAsync("/api/community/notification-preferences", new { messages = false, rentals = true, reminders = false })).StatusCode);
+        var saved = await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notification-preferences");
+        Assert.False(saved.GetProperty("messages").GetBoolean());
+        Assert.False(saved.GetProperty("reminders").GetBoolean());
+        Assert.True((await w.Owner.GetFromJsonAsync<JsonElement>("/api/community/notification-preferences")).GetProperty("messages").GetBoolean());
+        var id = await w.Conversation(); await w.Owner.PostAsJsonAsync($"/api/community/conversations/{id}/messages", new { body = "Kayıt korunur" });
+        Assert.Single((await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications")).EnumerateArray());
+        var preference = new NotificationPreference { Messages = false, Rentals = true, Reminders = false };
+        Assert.False(CommunityPush.Allows(preference, "message"));
+        Assert.False(CommunityPush.Allows(preference, "returnReminder"));
+        Assert.True(CommunityPush.Allows(preference, "returnVerified"));
+    }
+
+    [Fact]
+    public async Task SharedListingPageEscapesTextAndHidesInactiveItems()
+    {
+        using var w = new World(); await w.Init();
+        using (var scope = w.Factory.Services.CreateScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
+            (await db.Items.SingleAsync(x => x.Id == w.Item)).Title = "<script>alert(1)</script> & Fare";
+            await db.SaveChangesAsync();
+        }
+        var response = await w.Guest.GetAsync($"/ilan/{w.Item}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("&lt;script&gt;", html); Assert.DoesNotContain("<script>", html);
+        Assert.Contains($"sharespace://ilan/{w.Item}", html);
+        using (var scope = w.Factory.Services.CreateScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
+            (await db.Items.SingleAsync(x => x.Id == w.Item)).IsActive = false;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Guest.GetAsync($"/ilan/{w.Item}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AChangedQuoteCannotCreateAReservationAtAnUnconfirmedPrice()
+    {
+        using var w = new World(); await w.Init();
+        var response = await w.Renter.PostAsJsonAsync("/api/reservations", new { itemId = w.Item, startDate = w.Start, endDate = w.Start.AddDays(1), expectedDailyPrice = 99, expectedDepositAmount = 300 });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Empty((await w.Renter.GetFromJsonAsync<JsonElement>("/api/reservations")).EnumerateArray());
+        response = await w.Renter.PostAsJsonAsync("/api/reservations", new { itemId = w.Item, startDate = w.Start, endDate = w.Start.AddDays(1), expectedDailyPrice = 100, expectedDepositAmount = 300 });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(200, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("totalPrice").GetDecimal());
     }
 
     [Fact]

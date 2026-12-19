@@ -97,7 +97,7 @@ public sealed class ItemService(
 
         if (item is null || ((!item.IsActive || await db.Set<ListingModeration>().AnyAsync(x => x.Id == item.Id, ct)) && item.OwnerId != actorId)) return null;
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
         var activeReservations = await db.Reservations
             .AsNoTracking()
             .Where(r => r.ItemId == id &&

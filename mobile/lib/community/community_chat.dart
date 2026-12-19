@@ -23,7 +23,10 @@ class ConversationPage extends StatelessWidget {
           if (data.$1.isEmpty) const ListTile(title: Text('Henüz sohbet yok.')),
           for (final row in data.$1)
             ListTile(
-              leading: const Icon(Icons.chat_bubble_outline),
+              leading: Badge.count(
+                  count: row['unreadCount'] as int? ?? 0,
+                  isLabelVisible: (row['unreadCount'] as int? ?? 0) > 0,
+                  child: const Icon(Icons.chat_bubble_outline)),
               title: Text(row['peerName'] as String),
               subtitle: Text(
                   (row['lastMessage'] as Json?)?['body'] as String? ??
@@ -67,10 +70,14 @@ class CommunityChat extends StatefulWidget {
       required this.id,
       required this.name,
       required this.userId,
+      this.focusMessageId,
+      this.initialDraft,
       super.key});
   final CommunityApi api;
   final String id;
   final String name;
+  final String? focusMessageId;
+  final String? initialDraft;
   final String userId;
 
   @override
@@ -79,6 +86,16 @@ class CommunityChat extends StatefulWidget {
 
 class _CommunityChatState extends State<CommunityChat> {
   final _text = TextEditingController();
+  final _focusKey = GlobalKey();
+  bool _focused = false;
+  Future<void> _markRead(String id) async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    try {
+      await widget.api.request('conversations/${widget.id}/read',
+          method: 'PUT', body: {'lastMessageId': id});
+    } catch (_) {}
+  }
+
   final _messages = <String, Json>{};
   WebSocket? _socket;
   Timer? _retry;
@@ -99,6 +116,7 @@ class _CommunityChatState extends State<CommunityChat> {
   @override
   void initState() {
     super.initState();
+    _text.text = widget.initialDraft ?? '';
     unawaited(_loadRecent());
     unawaited(_connect());
   }
@@ -112,6 +130,20 @@ class _CommunityChatState extends State<CommunityChat> {
   Future<void> _loadRecent() async {
     try {
       final rows = await widget.api.list(_path);
+      if (widget.focusMessageId != null && !_focused) {
+        final targetRows =
+            await widget.api.list('$_path?aroundId=${widget.focusMessageId}');
+        _merge(targetRows);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final targetContext = _focusKey.currentContext;
+          if (mounted && targetContext != null) {
+            _focused = true;
+            Scrollable.ensureVisible(targetContext,
+                alignment: .5, duration: const Duration(milliseconds: 300));
+          }
+        });
+      }
+      if (rows.isNotEmpty) unawaited(_markRead(rows.last['id'] as String));
       if (!mounted) return;
       setState(() {
         _merge(rows);
@@ -199,6 +231,7 @@ class _CommunityChatState extends State<CommunityChat> {
             final message = (event['arguments'] as List).first as Json;
             if (message['conversationId'] == widget.id) {
               setState(() => _merge([message]));
+              unawaited(_markRead(message['id'] as String));
             }
           }
         }
@@ -296,13 +329,16 @@ class _CommunityChatState extends State<CommunityChat> {
                       child: Text(_error == null
                           ? 'İlk mesajınızı yazın.'
                           : 'Mesajlar yüklenemedi.'))
-                  : ListView(
+                  : SingleChildScrollView(
                       reverse: true,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 8),
-                      children: [
+                      child: Column(children: [
                         for (final row in rows)
                           Align(
+                            key: row['id'] == widget.focusMessageId
+                                ? _focusKey
+                                : null,
                             alignment: row['senderId'] == widget.userId
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
@@ -313,9 +349,11 @@ class _CommunityChatState extends State<CommunityChat> {
                                   maxWidth:
                                       MediaQuery.sizeOf(context).width * 0.8),
                               decoration: BoxDecoration(
-                                color: row['senderId'] == widget.userId
-                                    ? colors.primaryContainer
-                                    : colors.surfaceContainerHighest,
+                                color: row['id'] == widget.focusMessageId
+                                    ? colors.tertiaryContainer
+                                    : row['senderId'] == widget.userId
+                                        ? colors.primaryContainer
+                                        : colors.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(20),
                                 border:
                                     Border.all(color: const Color(0xffc7c1e5)),
@@ -341,7 +379,7 @@ class _CommunityChatState extends State<CommunityChat> {
                               child: Text(_olderLoading
                                   ? 'Yükleniyor…'
                                   : 'Önceki mesajları yükle')),
-                      ],
+                      ]),
                     ),
         ),
         Padding(

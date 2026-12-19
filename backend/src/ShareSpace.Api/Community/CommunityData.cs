@@ -84,10 +84,20 @@ public sealed class PushDevice
     public Guid UserId { get; set; }
 }
 
+public sealed class NotificationPreference
+{
+    public Guid Id { get; set; }
+    public bool Messages { get; set; } = true;
+    public bool Rentals { get; set; } = true;
+    public bool Reminders { get; set; } = true;
+}
+
 internal static class CommunityData
 {
     internal static void Configure(ModelBuilder model)
     {
+        model.Entity<NotificationPreference>().ToTable("NotificationPreferences");
+        model.Entity<NotificationPreference>().HasOne<User>().WithOne().HasForeignKey<NotificationPreference>(x => x.Id).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Conversation>().HasOne<User>().WithMany().HasForeignKey(x => x.FirstUserId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Conversation>().HasOne<User>().WithMany().HasForeignKey(x => x.SecondUserId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Message>().HasOne<User>().WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.Restrict);

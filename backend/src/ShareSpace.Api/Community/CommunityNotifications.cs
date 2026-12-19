@@ -23,11 +23,13 @@ public sealed class CommunityFirebase(IConfiguration config)
 
 public sealed class CommunityPush(ShareSpaceDbContext db, CommunityFirebase firebase, ILogger<CommunityPush> logger)
 {
+    public static bool Allows(NotificationPreference? preference, string kind) => kind == "message" ? preference?.Messages ?? true : kind.EndsWith("Reminder", StringComparison.Ordinal) ? preference?.Reminders ?? true : preference?.Rentals ?? true;
     public async Task SendAsync(Notification notification, CancellationToken ct)
     {
         try
         {
-            if (firebase.Messaging is not { } messaging) return;
+            var preference = await db.Set<NotificationPreference>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == notification.RecipientId, ct);
+            if (!Allows(preference, notification.Kind) || firebase.Messaging is not { } messaging) return;
             var devices = await db.Set<PushDevice>().Where(x => x.UserId == notification.RecipientId)
                 .Select(x => x.Id).Take(20).ToListAsync(ct);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -82,10 +84,40 @@ public sealed class CommunityNotifications(ShareSpaceDbContext db, TimeProvider 
 {
     private Guid Actor => User.UserId()!.Value;
 
+    [HttpGet("notification-preferences")]
+    public async Task<IActionResult> Preferences(CancellationToken ct)
+    {
+        var value = await db.Set<NotificationPreference>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == Actor, ct);
+        return Ok(new { messages = value?.Messages ?? true, rentals = value?.Rentals ?? true, reminders = value?.Reminders ?? true });
+    }
+    [HttpPut("notification-preferences")]
+    public async Task<IActionResult> Preferences(PreferenceInput input, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "NotificationPreferences" ("Id", "Messages", "Rentals", "Reminders") VALUES ({Actor}, {input.Messages}, {input.Rentals}, {input.Reminders})
+            ON CONFLICT ("Id") DO UPDATE SET "Messages" = EXCLUDED."Messages", "Rentals" = EXCLUDED."Rentals", "Reminders" = EXCLUDED."Reminders"
+            """, ct);
+        return NoContent();
+    }
+    public record PreferenceInput(bool Messages, bool Rentals, bool Reminders);
+
     [HttpGet("notifications")]
-    public async Task<IActionResult> Notifications(CancellationToken ct) => Ok(await db.Set<Notification>()
-        .Where(x => x.RecipientId == Actor).OrderByDescending(x => x.CreatedAt)
-        .ThenByDescending(x => x.Id).Take(100).ToListAsync(ct));
+    public async Task<IActionResult> Notifications(CancellationToken ct)
+    {
+        var rows = await db.Set<Notification>().Where(x => x.RecipientId == Actor).OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id).Take(100).ToListAsync(ct);
+        return Ok(rows.Select(x => {
+            var target = NotificationTarget.Parse(x.EventKey);
+            return new { x.Id, x.Title, x.Kind, x.CreatedAt, x.ReadAt, target.ConversationId, target.MessageId, target.ReservationId };
+        }));
+    }
+
+    [HttpGet("notifications/unread")]
+    public async Task<IActionResult> Unread(CancellationToken ct)
+    {
+        var rows = db.Set<Notification>().Where(x => x.RecipientId == Actor && x.ReadAt == null);
+        return Ok(new { total = await rows.CountAsync(ct), messages = await rows.CountAsync(x => x.Kind == "message", ct) });
+    }
 
     [HttpPut("notifications/{id:guid}/read")]
     public async Task<IActionResult> Read(Guid id, CancellationToken ct)
@@ -115,4 +147,16 @@ public sealed class CommunityNotifications(ShareSpaceDbContext db, TimeProvider 
     }
 
     public record PushInput([Required, StringLength(512)] string Token);
+}
+
+public sealed record NotificationTarget(Guid? ConversationId, Guid? MessageId, Guid? ReservationId)
+{
+    public static NotificationTarget Parse(string? key)
+    {
+        var parts = key?.Split(':');
+        if (parts is { Length: 3 } && parts[0] == "conversation" && Guid.TryParse(parts[1], out var conversation) && Guid.TryParse(parts[2], out var message))
+            return new(conversation, message, null);
+        if (parts is { Length: 3 } && Guid.TryParse(parts[0], out var rental)) return new(null, null, rental);
+        return new(null, null, null);
+    }
 }

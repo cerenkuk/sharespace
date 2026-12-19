@@ -67,6 +67,11 @@ void main() {
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
     expect(find.text('Kiralamalarım'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Gelen talepler'), 120,
+        scrollable: find
+            .descendant(
+                of: find.byType(Drawer), matching: find.byType(Scrollable))
+            .first);
     expect(find.text('Gelen talepler'), findsOneWidget);
     tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
     await tester.pumpAndSettle();

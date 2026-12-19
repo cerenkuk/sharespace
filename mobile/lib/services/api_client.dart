@@ -27,8 +27,22 @@ class ApiClient {
     };
   }
 
-  Future<void> _saveToken(String token) async =>
-      (await SharedPreferences.getInstance()).setString('token', token);
+  Future<void> _saveToken(String token, {String? userId}) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString('token', token);
+    await preferences.remove('account_id');
+    if (userId != null) await preferences.setString('account_id', userId);
+  }
+
+  Future<String?> accountId() async {
+    final preferences = await SharedPreferences.getInstance();
+    final saved = preferences.getString('account_id');
+    if (saved != null) return saved;
+    if (!await hasSession()) return null;
+    final profile = await me();
+    await preferences.setString('account_id', profile.id);
+    return profile.id;
+  }
 
   Future<void> clearSession() async {
     final preferences = await SharedPreferences.getInstance();
@@ -55,6 +69,7 @@ class ApiClient {
     await preferences.remove('push_token');
     await preferences.remove('push_enabled');
     await preferences.remove('token');
+    await preferences.remove('account_id');
   }
 
   Future<bool> hasSession() async {
@@ -68,7 +83,8 @@ class ApiClient {
         body: jsonEncode(
             {'email': email, 'password': password, 'fullName': fullName}));
     if (r.statusCode != 200) throw Exception(_message(r));
-    await _saveToken(jsonDecode(r.body)['token']);
+    await _saveToken(jsonDecode(r.body)['token'],
+        userId: jsonDecode(r.body)['userId'] as String?);
   }
 
   Future<void> login(String email, String password) async {
@@ -76,7 +92,8 @@ class ApiClient {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'email': email, 'password': password}));
     if (r.statusCode != 200) throw Exception('E-posta veya şifre hatalı.');
-    await _saveToken(jsonDecode(r.body)['token']);
+    await _saveToken(jsonDecode(r.body)['token'],
+        userId: jsonDecode(r.body)['userId'] as String?);
   }
 
   Future<String?> requestPasswordReset(String email) async {
@@ -114,7 +131,10 @@ class ApiClient {
       throw SessionExpiredException();
     }
     if (r.statusCode != 200) throw Exception('Sunucuya şu anda ulaşılamıyor.');
-    return UserProfile.fromJson(jsonDecode(r.body));
+    final profile = UserProfile.fromJson(jsonDecode(r.body));
+    await (await SharedPreferences.getInstance())
+        .setString('account_id', profile.id);
+    return profile;
   }
 
   Future<void> updateProfile(

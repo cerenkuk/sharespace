@@ -1,3 +1,4 @@
+import 'availability.dart';
 import 'services/api_client.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -104,9 +105,11 @@ class ItemDetailModel {
     required this.imageUrls,
     required this.unavailableRanges,
     this.canReserve = false,
+    this.blockedDates = const [],
   });
 
   final bool canReserve;
+  final List<UnavailablePeriod> blockedDates;
   final String id;
   final String ownerId;
   final String categoryId;
@@ -147,6 +150,11 @@ class ItemDetailModel {
       district: json['district'] as String? ?? '',
       imageUrls: imgs,
       unavailableRanges: ranges,
+      blockedDates: (json['unavailableRanges'] as List<dynamic>? ?? [])
+          .map((e) => UnavailablePeriod(
+              DateTime.parse(e['startDate'] as String),
+              DateTime.parse(e['endDate'] as String)))
+          .toList(),
     );
   }
 }
@@ -198,6 +206,7 @@ class ItemApi {
         baseUrl = baseUrl ?? (session ?? ApiClient()).serverBaseUrl;
 
   final ApiClient _session;
+  ApiClient get session => _session;
   final http.Client _client;
   final String baseUrl;
   Map<String, String> imageHeaders = {};
@@ -208,6 +217,17 @@ class ItemApi {
         'Authorization': headers['Authorization']!
     };
     return headers;
+  }
+
+  Future<Map<String, dynamic>> itemReviews(String id, {int page = 0}) async {
+    final response = await _client
+        .get(Uri.parse('$baseUrl/api/items/$id/reviews?page=$page'),
+            headers: await _headers())
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) {
+      throw Exception('Değerlendirmeler yüklenemedi.');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   Future<List<ItemSummaryModel>> myItems() async {

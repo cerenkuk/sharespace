@@ -149,6 +149,8 @@ class ReservationApi {
     required String itemId,
     required DateTime start,
     required DateTime end,
+    double? expectedDailyPrice,
+    double? expectedDepositAmount,
   }) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
@@ -165,6 +167,10 @@ class ReservationApi {
           'itemId': itemId,
           'startDate': date(start),
           'endDate': date(end),
+          if (expectedDailyPrice != null)
+            'expectedDailyPrice': expectedDailyPrice,
+          if (expectedDepositAmount != null)
+            'expectedDepositAmount': expectedDepositAmount,
         }),
       );
       final response = await request.close().timeout(
@@ -175,7 +181,13 @@ class ReservationApi {
           .join()
           .timeout(const Duration(seconds: 90));
       if (response.statusCode == 409) {
-        throw const ReservationApiException('Bu tarihlerde eşya müsait değil.');
+        String? message;
+        try {
+          message =
+              (jsonDecode(body) as Map<String, dynamic>)['message'] as String?;
+        } catch (_) {}
+        throw ReservationApiException(
+            message ?? 'Bu tarihlerde eşya müsait değil.');
       }
       if (response.statusCode != 201) {
         throw const ReservationApiException(

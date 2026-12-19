@@ -1,3 +1,7 @@
+using System.Net;
+using System.Text;
+using ShareSpace.Api.Community;
+using ShareSpace.Api.Reservations;
 using ShareSpace.Api.Storage;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -49,6 +53,43 @@ public sealed class ItemsController(ItemService itemService, IWebHostEnvironment
     {
         var detail = await itemService.GetItemDetailAsync(id, ct, OptionalActor);
         return detail is null ? NotFound() : Ok(detail);
+    }
+
+    [HttpGet("/ilan/{id:guid}")]
+    public async Task<IActionResult> SharePage(Guid id, CancellationToken ct)
+    {
+        var item = await itemService.GetItemDetailAsync(id, ct);
+        if (item is null) return NotFound();
+        var title = WebUtility.HtmlEncode(item.Title);
+        var description = WebUtility.HtmlEncode(item.Description.Length > 180 ? item.Description[..180] + "…" : item.Description);
+        var image = item.Images.FirstOrDefault()?.Url;
+        var imageHtml = image is null ? "" : $"<img src=\"{WebUtility.HtmlEncode(image)}\" alt=\"{title}\">";
+        var price = item.DailyPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        return Content($$"""
+            <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>{{title}} · ShareSpace</title><meta property="og:title" content="{{title}}"><meta property="og:description" content="{{description}}">
+            <style>body{font:17px system-ui;background:linear-gradient(135deg,#bddaff,#ddd0f4,#ccd1dd);margin:0;padding:24px;color:#252842}main{max-width:540px;margin:24px auto;background:#ffffffdc;border-radius:24px;padding:24px}img{width:100%;max-height:360px;object-fit:contain;border-radius:18px}a{display:block;margin-top:16px;padding:16px;background:#506ad4;color:white;text-align:center;border-radius:16px;text-decoration:none}p{overflow-wrap:anywhere}</style></head>
+            <body><main><strong>ShareSpace</strong><h1>{{title}}</h1>{{imageHtml}}<p>{{description}}</p><p>{{price}} ₺ / gün</p><p>{{WebUtility.HtmlEncode(item.City)}} / {{WebUtility.HtmlEncode(item.District)}}</p>
+            <a href="sharespace://ilan/{{id}}">İlanı uygulamada aç</a><a href="https://github.com/cerenkuk/mobil-proje/releases/tag/sharespace-cloud-test-v0.2.0">Android test uygulamasını indir</a><p>Müsaitlik ve güncel ücretler uygulamada kontrol edilir.</p></main></body></html>
+            """, "text/html", Encoding.UTF8);
+    }
+
+    [Authorize]
+    [HttpGet("items/{id:guid}/reviews")]
+    public async Task<IActionResult> Reviews(Guid id, [FromQuery] int page = 0, CancellationToken ct = default)
+    {
+        if (page < 0 || page > 10000) return BadRequest();
+        var item = await itemService.GetItemDetailAsync(id, ct, Actor);
+        if (item is null) return NotFound();
+        var query = from review in db.Set<Review>().AsNoTracking()
+                    join rental in db.Reservations on review.ReservationId equals rental.Id
+                    where rental.ItemId == id && rental.Status == ReservationStatus.Completed && review.AuthorId == rental.RenterId && review.RecipientId == item.OwnerId
+                    select new { review.Id, review.AuthorId, review.Stars, review.Comment, rental.EndDate };
+        var count = await query.CountAsync(ct);
+        var averageStars = await query.Select(x => (double?)x.Stars).AverageAsync(ct);
+        var reviews = await query.OrderByDescending(x => x.EndDate).ThenByDescending(x => x.Id).Skip(page * 20).Take(20)
+            .Select(x => new { x.Id, x.Stars, x.Comment, AuthorName = db.UserProfiles.Where(p => p.UserId == x.AuthorId).Select(p => p.FullName).FirstOrDefault() ?? "ShareSpace kullanıcısı" }).ToListAsync(ct);
+        return Ok(new { count, averageStars, reviews, hasMore = (page + 1) * 20 < count });
     }
 
     [Authorize]

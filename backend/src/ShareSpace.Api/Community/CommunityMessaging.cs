@@ -47,9 +47,11 @@ public sealed class CommunityMessaging(ShareSpaceDbContext db, CommunityDirector
             LastMessage = messages.Where(m => m.ConversationId == x.Id)
                 .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).FirstOrDefault()
         }).ToListAsync(ct);
+        var unreadKeys = await db.Set<Notification>().Where(x => x.RecipientId == Actor && x.ReadAt == null && x.Kind == "message").Select(x => x.EventKey).ToListAsync(ct);
+        var unread = unreadKeys.Select(NotificationTarget.Parse).Where(x => x.ConversationId != null).GroupBy(x => x.ConversationId!.Value).ToDictionary(x => x.Key, x => x.Count());
         return Ok(rows.OrderByDescending(x => x.LastMessage?.CreatedAt).Select(x => new
         {
-            x.Id, x.PeerId, x.LastMessage,
+            x.Id, x.PeerId, x.LastMessage, UnreadCount = unread.GetValueOrDefault(x.Id),
             PeerName = directory.Users.FirstOrDefault(u => u.Id == x.PeerId)?.Name ?? x.PeerId.ToString()
         }));
     }
@@ -75,12 +77,21 @@ public sealed class CommunityMessaging(ShareSpaceDbContext db, CommunityDirector
     }
 
     [HttpGet("conversations/{id:guid}/messages")]
-    public async Task<IActionResult> Messages(Guid id, [FromQuery] DateTimeOffset? before,
+    public async Task<IActionResult> Messages(Guid id, [FromQuery] Guid? aroundId, [FromQuery] DateTimeOffset? before,
         [FromQuery] Guid? beforeId, CancellationToken ct)
     {
         if (!await ForUser(db.Set<Conversation>(), Actor).AnyAsync(x => x.Id == id, ct)) return NotFound();
         if (before.HasValue != beforeId.HasValue) return BadRequest();
         var query = db.Set<Message>().Where(x => x.ConversationId == id);
+        if (aroundId is Guid targetId) {
+            var target = await query.SingleOrDefaultAsync(x => x.Id == targetId, ct);
+            if (target is null) return NotFound();
+            var earlier = await query.Where(x => x.CreatedAt < target.CreatedAt || (x.CreatedAt == target.CreatedAt && x.Id.CompareTo(target.Id) < 0))
+                .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(24).ToListAsync(ct);
+            var later = await query.Where(x => x.CreatedAt > target.CreatedAt || (x.CreatedAt == target.CreatedAt && x.Id.CompareTo(target.Id) > 0))
+                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Take(25).ToListAsync(ct);
+            earlier.Reverse(); return Ok(earlier.Append(target).Concat(later));
+        }
         if (before is { } date)
         {
             var utc = date.ToUniversalTime();
@@ -91,6 +102,20 @@ public sealed class CommunityMessaging(ShareSpaceDbContext db, CommunityDirector
         page.Reverse();
         return Ok(page);
     }
+
+    [HttpPut("conversations/{id:guid}/read")]
+    public async Task<IActionResult> ReadConversation(Guid id, ReadConversationInput input, CancellationToken ct)
+    {
+        if (!await ForUser(db.Set<Conversation>(), Actor).AnyAsync(x => x.Id == id, ct)) return NotFound();
+        var last = await db.Set<Message>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == input.LastMessageId && x.ConversationId == id, ct);
+        if (last is null) return NotFound();
+        var prefix = $"conversation:{id}:";
+        var now = clock.GetUtcNow();
+        await db.Set<Notification>().Where(x => x.RecipientId == Actor && x.ReadAt == null && x.EventKey != null && x.EventKey.StartsWith(prefix) && x.CreatedAt <= last.CreatedAt)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.ReadAt, now), ct);
+        return NoContent();
+    }
+    public record ReadConversationInput(Guid LastMessageId);
 
     [HttpPost("conversations/{id:guid}/messages")]
     public async Task<IActionResult> Send(Guid id, SendMessage input, CancellationToken ct)
@@ -111,12 +136,13 @@ public sealed class CommunityMessaging(ShareSpaceDbContext db, CommunityDirector
         };
         var notification = new Notification
         {
-            RecipientId = recipient, Title = "Yeni mesaj", Kind = "message", CreatedAt = message.CreatedAt
+            RecipientId = recipient, Title = "Yeni mesaj", Kind = "message", CreatedAt = message.CreatedAt,
+            EventKey = $"conversation:{id}:{message.Id}"
         };
         db.AddRange(message, notification);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_Messages" })
+            { SqlState: PostgresErrorCodes.UniqueViolation } postgres && postgres.ConstraintName is "PK_Messages" or "IX_Notifications_EventKey")
         {
             var existing = await db.Set<Message>().AsNoTracking().SingleAsync(x => x.Id == message.Id, ct);
             return existing.ConversationId == id && existing.SenderId == Actor && existing.Body == body
