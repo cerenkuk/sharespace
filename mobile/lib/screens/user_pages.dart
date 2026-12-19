@@ -1,3 +1,4 @@
+import '../design/space_avatar.dart';
 import '../community/community_api.dart';
 import '../community/notification_preferences_page.dart';
 import '../rental_detail_page.dart';
@@ -325,15 +326,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               padding: const EdgeInsets.all(20),
               children: [
                 Center(
-                  child: CircleAvatar(
-                    radius: 48,
-                    backgroundImage: photoUrl == null
-                        ? null
-                        : NetworkImage(widget.api.resolvePhotoUrl(photoUrl)),
-                    child: photoUrl == null
-                        ? const Icon(Icons.person, size: 48)
-                        : null,
-                  ),
+                  child: SpaceAvatar(
+                      radius: 48,
+                      url: photoUrl?.isNotEmpty == true
+                          ? widget.api.resolvePhotoUrl(photoUrl)
+                          : null),
                 ),
                 const SizedBox(height: 8),
                 Row(

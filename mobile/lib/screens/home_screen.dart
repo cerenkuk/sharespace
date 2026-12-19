@@ -1,3 +1,4 @@
+import '../design/space_avatar.dart';
 import '../design/sharespace_logo.dart';
 import '../community/notification_page.dart';
 import '../community/community_chat.dart';
@@ -74,20 +75,34 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) unawaited(_refreshBadges());
   }
 
+  bool _openingMessages = false;
   Future<void> _openMessages() async {
+    if (_openingMessages) return;
+    _openingMessages = true;
     try {
-      final me = profile?.id ?? (await _pushApi.object('me'))['id'] as String;
-      if (mounted) await open(ConversationPage(api: _pushApi, userId: me));
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Sohbetler açılamadı. Tekrar dene.')));
-      }
+      await open(ConversationEntryPage(api: _pushApi, userId: profile?.id));
+    } finally {
+      _openingMessages = false;
     }
   }
 
   String _category = 'Tümü';
   String _keyword = '';
+  final _search = TextEditingController();
+  int _homeRevision = 0;
+  PageStorageBucket _pageStorage = PageStorageBucket();
+
+  void _showHome() {
+    setState(() {
+      tab = 0;
+      _keyword = '';
+      _category = 'Tümü';
+      _search.clear();
+      _pageStorage = PageStorageBucket();
+      _homeRevision++;
+    });
+  }
+
   int tab = 0;
   UserProfile? profile;
   List<String> favorites = [];
@@ -109,6 +124,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _badgeTimer?.cancel();
+    _search.dispose();
     unawaited(_push.close());
     if (widget.communityApi == null) _pushApi.close();
     super.dispose();
@@ -135,7 +151,11 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
     await load();
     await _refreshBadges();
     if (mounted) setState(() => _discover = items.searchItems());
-    await _push.restore();
+    try {
+      await _push.restore();
+    } catch (_) {
+      // Notification registration must not break a completed navigation.
+    }
   }
 
   Future<void> logout() async {
@@ -170,13 +190,16 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       drawer: _drawer(),
-      body: body,
+      body: PageStorage(
+          bucket: _pageStorage,
+          child:
+              KeyedSubtree(key: ValueKey('$tab-$_homeRevision'), child: body)),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab == 2 ? 4 : 0,
         onDestinationSelected: (index) {
           switch (index) {
             case 0:
-              setState(() => tab = 0);
+              _showHome();
             case 1:
               _explore();
             case 2:
@@ -202,13 +225,11 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: const Icon(Icons.chat_bubble_outline_rounded)),
               label: 'Mesajlar'),
           NavigationDestination(
-              icon: CircleAvatar(
+              icon: SpaceAvatar(
                   radius: 14,
-                  foregroundImage: profile?.photoUrl?.isNotEmpty == true
-                      ? NetworkImage(
-                          widget.api.resolvePhotoUrl(profile!.photoUrl))
-                      : null,
-                  child: const Icon(Icons.person_outline, size: 22)),
+                  url: profile?.photoUrl?.isNotEmpty == true
+                      ? widget.api.resolvePhotoUrl(profile!.photoUrl)
+                      : null),
               label: 'Profil'),
         ],
       ),
@@ -247,8 +268,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
             Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                 child: Text(profile?.fullName ?? 'Paylaşmaya hoş geldin')),
-            _menu(Icons.home_outlined, 'Ana sayfa',
-                () => setState(() => tab = 0)),
+            _menu(Icons.home_outlined, 'Ana sayfa', _showHome),
             _menu(Icons.category_outlined, 'Kategorileri keşfet', _explore),
             _menu(Icons.favorite_border, 'Favoriler',
                 () => setState(() => tab = 1)),
@@ -366,6 +386,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
                     ]))),
             const SizedBox(height: 16),
             TextField(
+                controller: _search,
                 onChanged: (value) => setState(() => _keyword = value),
                 decoration: const InputDecoration(
                     hintText: 'Ne arıyorsun?',
@@ -729,17 +750,11 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        CircleAvatar(
-          radius: 44,
-          backgroundImage: profile?.photoUrl == null
-              ? null
-              : NetworkImage(widget.api.resolvePhotoUrl(profile!.photoUrl)),
-          child: profile?.photoUrl == null
-              ? Text((profile?.fullName.isNotEmpty ?? false)
-                  ? profile!.fullName[0].toUpperCase()
-                  : '?')
-              : null,
-        ),
+        Center(
+            child: SpaceAvatar(
+                url: profile?.photoUrl?.isNotEmpty == true
+                    ? widget.api.resolvePhotoUrl(profile!.photoUrl)
+                    : null)),
         const SizedBox(height: 12),
         Center(
             child: Text(profile?.fullName ?? '',

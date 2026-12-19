@@ -8,6 +8,47 @@ import 'package:flutter/material.dart';
 import 'community_api.dart';
 import 'community_pages.dart';
 
+class ConversationEntryPage extends StatefulWidget {
+  const ConversationEntryPage({required this.api, this.userId, super.key});
+  final CommunityApi api;
+  final String? userId;
+  @override
+  State<ConversationEntryPage> createState() => _ConversationEntryPageState();
+}
+
+class _ConversationEntryPageState extends State<ConversationEntryPage> {
+  late Future<String> _identity = _loadIdentity();
+  Future<String> _loadIdentity() async {
+    final known = widget.userId ?? await widget.api.session.accountId();
+    if (known != null && known.isNotEmpty) return known;
+    return (await widget.api.object('me'))['id'] as String;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String>(
+      future: _identity,
+      builder: (context, snapshot) {
+        if (snapshot.hasData) {
+          return ConversationPage(api: widget.api, userId: snapshot.data!);
+        }
+        return Scaffold(
+            appBar: AppBar(title: const Text('Sohbetler')),
+            body: Center(
+                child: snapshot.hasError
+                    ? Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Text(
+                            'Sohbetler yüklenemedi. Bağlantını kontrol et.'),
+                        TextButton.icon(
+                            onPressed: () => setState(() {
+                                  _identity = _loadIdentity();
+                                }),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Tekrar dene')),
+                      ])
+                    : const CircularProgressIndicator()));
+      });
+}
+
 class ConversationPage extends StatefulWidget {
   const ConversationPage({required this.api, required this.userId, super.key});
   final CommunityApi api;
@@ -434,10 +475,10 @@ class _CommunityChatState extends State<CommunityChat> {
   Widget build(BuildContext context) {
     final rows = _messages.values.toList()
       ..sort((a, b) {
-        final date = DateTime.parse(b['createdAt'] as String)
-            .compareTo(DateTime.parse(a['createdAt'] as String));
+        final date = DateTime.parse(a['createdAt'] as String)
+            .compareTo(DateTime.parse(b['createdAt'] as String));
         return date == 0
-            ? (b['id'] as String).compareTo(a['id'] as String)
+            ? (a['id'] as String).compareTo(b['id'] as String)
             : date;
       });
     final colors = Theme.of(context).colorScheme;
@@ -469,6 +510,13 @@ class _CommunityChatState extends State<CommunityChat> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 8),
                       child: Column(children: [
+                        if (_historyError != null) Text(_historyError!),
+                        if (_hasOlder)
+                          TextButton(
+                              onPressed: _olderLoading ? null : _loadEarlier,
+                              child: Text(_olderLoading
+                                  ? 'Yükleniyor…'
+                                  : 'Önceki mesajları yükle')),
                         for (final row in rows)
                           Align(
                             key: row['id'] == widget.focusMessageId
@@ -507,13 +555,6 @@ class _CommunityChatState extends State<CommunityChat> {
                                   ]),
                             ),
                           ),
-                        if (_historyError != null) Text(_historyError!),
-                        if (_hasOlder)
-                          TextButton(
-                              onPressed: _olderLoading ? null : _loadEarlier,
-                              child: Text(_olderLoading
-                                  ? 'Yükleniyor…'
-                                  : 'Önceki mesajları yükle')),
                       ]),
                     ),
         ),
