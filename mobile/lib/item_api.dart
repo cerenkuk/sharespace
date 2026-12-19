@@ -213,7 +213,7 @@ class ItemApi {
   Future<List<ItemSummaryModel>> myItems() async {
     final res = await _client
         .get(Uri.parse('$baseUrl/api/items/mine'), headers: await _headers())
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) {
       throw Exception('İlanlarınız yüklenemedi (${res.statusCode})');
     }
@@ -231,7 +231,7 @@ class ItemApi {
   Future<List<CategoryModel>> getCategories() async {
     final res = await _client
         .get(Uri.parse('$baseUrl/api/categories'))
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) {
       throw Exception('Kategoriler alınamadı (${res.statusCode})');
     }
@@ -271,7 +271,7 @@ class ItemApi {
 
     final uri =
         Uri.parse('$baseUrl/api/items').replace(queryParameters: params);
-    final res = await _client.get(uri).timeout(const Duration(seconds: 15));
+    final res = await _client.get(uri).timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) {
       throw Exception('İlanlar yüklenemedi (${res.statusCode})');
     }
@@ -284,7 +284,7 @@ class ItemApi {
   Future<ItemDetailModel> getItemDetail(String id) async {
     final res = await _client
         .get(Uri.parse('$baseUrl/api/items/$id'), headers: await _headers())
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) {
       throw Exception('İlan detayı bulunamadı');
     }
@@ -319,7 +319,7 @@ class ItemApi {
             'district': district,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 201 && res.statusCode != 200) {
       throw Exception('İlan oluşturulamadı: ${res.body}');
     }
@@ -357,7 +357,7 @@ class ItemApi {
             'isActive': isActive,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) {
       throw Exception('İlan güncellenemedi (${res.statusCode})');
     }
@@ -368,7 +368,7 @@ class ItemApi {
   Future<void> deleteItem(String id) async {
     final res = await _client
         .delete(Uri.parse('$baseUrl/api/items/$id'), headers: await _headers())
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 204 && res.statusCode != 200) {
       throw Exception('İlan silinemedi (${res.statusCode})');
     }
@@ -385,7 +385,7 @@ class ItemApi {
       req.files.add(await http.MultipartFile.fromPath('files', path));
     }
     final streamed =
-        await _client.send(req).timeout(const Duration(seconds: 30));
+        await _client.send(req).timeout(const Duration(seconds: 120));
     if (streamed.statusCode != 200) {
       throw Exception('Fotoğraflar yüklenemedi');
     }
@@ -406,7 +406,7 @@ class ItemApi {
             'ageInMonths': ageInMonths,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) {
       throw Exception('Fiyat önerisi alınamadı');
     }
@@ -421,7 +421,7 @@ class ItemApi {
           headers: await _headers(),
           body: jsonEncode({'query': query, 'city': city}),
         )
-        .timeout(const Duration(seconds: 20));
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode != 200) {
       throw Exception('AI arama başarısız');
     }

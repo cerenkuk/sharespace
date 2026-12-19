@@ -22,7 +22,7 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient("image-comparison", client => {
     client.BaseAddress = new Uri(builder.Configuration["ImageComparison:BaseUrl"] ?? "http://localhost:8001/");
-    client.Timeout = TimeSpan.FromSeconds(30);
+    client.Timeout = TimeSpan.FromSeconds(90);
 });
 var databaseConnection = new NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("ShareSpace"));
 if (builder.Configuration["Database:Password"] is { Length: > 0 } databasePassword)

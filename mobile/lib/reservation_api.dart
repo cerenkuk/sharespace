@@ -37,7 +37,7 @@ class ReservationApi {
               'Seçilen alan çok küçük veya geçersiz. Her iki fotoğrafta daha geniş bir eşya alanı seçin.',
           conflictMessage:
               'Fotoğraflar değişmiş. Karşılaştırmayı açıp eşya alanlarını tekrar seçin.',
-          timeout: const Duration(seconds: 45)) as Map<String, dynamic>;
+          timeout: const Duration(seconds: 120)) as Map<String, dynamic>;
 
   Future<void> reportDamage(String id, String description) async {
     await _request('POST', '/api/evidence/$id/damage',
@@ -52,8 +52,8 @@ class ReservationApi {
       request.headers.addAll((await _headers())..remove('Content-Type'));
       request.files.add(await http.MultipartFile.fromPath('file', path));
       final response =
-          await client.send(request).timeout(const Duration(seconds: 30));
-      await response.stream.drain<void>().timeout(const Duration(seconds: 15));
+          await client.send(request).timeout(const Duration(seconds: 120));
+      await response.stream.drain<void>().timeout(const Duration(seconds: 90));
       if (response.statusCode != 200) {
         throw const ReservationApiException(
             'Fotoğraf yüklenemedi. JPEG/PNG ve en fazla 10 MB olmalı; rezervasyon durumunu kontrol edin.');
@@ -104,7 +104,7 @@ class ReservationApi {
       String? badRequestMessage,
       String? notFoundMessage,
       String? conflictMessage,
-      Duration timeout = const Duration(seconds: 15)}) async {
+      Duration timeout = const Duration(seconds: 90)}) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
@@ -168,12 +168,12 @@ class ReservationApi {
         }),
       );
       final response = await request.close().timeout(
-            const Duration(seconds: 15),
+            const Duration(seconds: 90),
           );
       final body = await response
           .transform(utf8.decoder)
           .join()
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 90));
       if (response.statusCode == 409) {
         throw const ReservationApiException('Bu tarihlerde eşya müsait değil.');
       }

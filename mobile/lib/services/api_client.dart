@@ -109,7 +109,7 @@ class ApiClient {
   Future<UserProfile> me() async {
     final r = await http
         .get(Uri.parse('$baseUrl/me'), headers: await authorizationHeaders())
-        .timeout(const Duration(seconds: 8));
+        .timeout(const Duration(seconds: 90));
     if (r.statusCode == 401 || r.statusCode == 403) {
       throw SessionExpiredException();
     }
