@@ -74,7 +74,7 @@ public sealed class AuthenticatedRentalTests
         Assert.Equal(HttpStatusCode.NotFound, (await w.Stranger.GetAsync($"/api/evidence/{id}")).StatusCode);
         Assert.Empty((await w.Stranger.GetFromJsonAsync<JsonElement>($"/api/reservations?renterId={w.RenterId}")).EnumerateArray());
         Assert.Single((await w.Owner.GetFromJsonAsync<JsonElement>("/api/owner/reservations")).EnumerateArray());
-        Assert.Empty((await w.Owner.GetFromJsonAsync<JsonElement>("/api/reservations")).EnumerateArray());
+        Assert.False(Assert.Single((await w.Owner.GetFromJsonAsync<JsonElement>("/api/reservations")).EnumerateArray()).GetProperty("isRenter").GetBoolean());
         Assert.Equal(HttpStatusCode.NotFound, (await w.Renter.PostAsync($"/api/owner/reservations/{id}/Approve", null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await w.Renter.PostAsync($"/api/reservations/{id}/actions/Approve", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await w.Owner.PostAsync($"/api/owner/reservations/{id}/Approve", null)).StatusCode);
@@ -103,6 +103,11 @@ public sealed class AuthenticatedRentalTests
         Assert.Equal(HttpStatusCode.OK, (await w.Owner.PostAsJsonAsync("/api/rentals/verify", Verify(id, returned, 1))).StatusCode);
         var done = await w.Renter.GetFromJsonAsync<JsonElement>($"/api/reservations/{id}");
         Assert.Equal("Completed", done.GetProperty("status").GetString());
+        var ownerHistory = await w.Owner.GetFromJsonAsync<JsonElement>("/api/reservations");
+        Assert.Contains(ownerHistory.EnumerateArray(), x => x.GetProperty("id").GetGuid() == id && x.GetProperty("status").GetString() == "Completed" && !x.GetProperty("isRenter").GetBoolean());
+        var renterHistory = await w.Renter.GetFromJsonAsync<JsonElement>("/api/reservations");
+        Assert.Contains(renterHistory.EnumerateArray(), x => x.GetProperty("id").GetGuid() == id && x.GetProperty("status").GetString() == "Completed");
+        Assert.Empty((await w.Stranger.GetFromJsonAsync<JsonElement>("/api/reservations")).EnumerateArray());
         Assert.True(done.GetProperty("isRenter").GetBoolean());
         Assert.False((await w.Owner.GetFromJsonAsync<JsonElement>($"/api/reservations/{id}")).GetProperty("isRenter").GetBoolean());
         using var scope = w.Factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();

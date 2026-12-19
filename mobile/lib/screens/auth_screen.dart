@@ -1,4 +1,4 @@
-import '../design/space_design.dart';
+import '../design/sharespace_logo.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
@@ -138,7 +138,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SpaceArtwork(height: 130),
+                    const Center(child: ShareSpaceLogo(width: 160, height: 98)),
                     const SizedBox(height: 12),
                     Text(
                       'ShareSpace',

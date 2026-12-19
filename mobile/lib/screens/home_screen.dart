@@ -1,3 +1,4 @@
+import '../design/sharespace_logo.dart';
 import '../community/notification_page.dart';
 import '../community/community_chat.dart';
 import '../design/space_design.dart';
@@ -90,6 +91,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
   int tab = 0;
   UserProfile? profile;
   List<String> favorites = [];
+  final Map<String, Future<ItemDetailModel>> _favoriteDetails = {};
 
   @override
   void initState() {
@@ -119,7 +121,12 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {}
     try {
       final loaded = await widget.api.favorites();
-      if (mounted) setState(() => favorites = loaded);
+      if (mounted) {
+        setState(() {
+          favorites = loaded;
+          _favoriteDetails.clear();
+        });
+      }
     } catch (_) {}
   }
 
@@ -138,21 +145,13 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_dashboard(), _favorites(), _profile()];
+    final body =
+        switch (tab) { 1 => _favorites(), 2 => _profile(), _ => _dashboard() };
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(children: [
-          Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                      colors: [spaceBlue, Color(0xff7954bd)]),
-                  borderRadius: BorderRadius.circular(11)),
-              child: const Icon(Icons.swap_horiz_rounded,
-                  color: Colors.white, semanticLabel: 'ShareSpace logosu')),
+          const ShareSpaceLogo(),
           const SizedBox(width: 8),
           const Expanded(
               child: Text('ShareSpace',
@@ -171,7 +170,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       drawer: _drawer(),
-      body: pages[tab],
+      body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab == 2 ? 4 : 0,
         onDestinationSelected: (index) {
@@ -233,11 +232,18 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
               child: ListView(padding: const EdgeInsets.all(16), children: [
             const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('ShareSpace',
-                    style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: spaceInk))),
+                child: Row(children: [
+                  ShareSpaceLogo(width: 58, height: 40),
+                  SizedBox(width: 8),
+                  Expanded(
+                      child: Text('ShareSpace',
+                          style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              color: spaceInk),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis))
+                ])),
             Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                 child: Text(profile?.fullName ?? 'Paylaşmaya hoş geldin')),
@@ -582,19 +588,142 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
     return Center(child: Icon(icon, size: 58, color: const Color(0xff8589af)));
   }
 
-  Widget _favorites() {
-    if (favorites.isEmpty) {
-      return const Center(child: Text('Henüz favori ilan yok.'));
+  Future<void> _removeFavorite(String id) async {
+    try {
+      await widget.api.toggleFavorite(id, false);
+      if (mounted) {
+        setState(() {
+          favorites.remove(id);
+          _favoriteDetails.remove(id);
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Favori güncellenemedi. Tekrar dene.')));
+      }
     }
-    return ListView(
-      children: favorites
-          .map((id) => ListTile(
-              leading: const Icon(Icons.favorite, color: Colors.red),
-              title: Text('İlan $id'),
-              onTap: () => open(ItemDetailPage(itemId: id))))
-          .toList(),
-    );
   }
+
+  Widget _favorites() => ListView(
+          key: const PageStorageKey('favorite-list'),
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text('Favorilerin',
+                style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            Text('${favorites.length} kayıtlı ilan'),
+            const SizedBox(height: 20),
+            if (favorites.isEmpty)
+              PressableCard(
+                  onTap: _explore,
+                  child: const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(children: [
+                        Icon(Icons.favorite_border_rounded,
+                            size: 44, color: spaceBlue),
+                        SizedBox(height: 12),
+                        Text('Beğendiğin ilanlar burada yer alır.'),
+                        SizedBox(height: 8),
+                        Text('İlanları keşfet',
+                            style: TextStyle(fontWeight: FontWeight.w700))
+                      ]))),
+            for (final id in favorites)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: FutureBuilder<ItemDetailModel>(
+                    future: _favoriteDetails.putIfAbsent(
+                        id, () => items.getItemDetail(id)),
+                    builder: (context, snapshot) {
+                      final item = snapshot.data;
+                      if (item == null) {
+                        return Card(
+                            child: ListTile(
+                                leading: snapshot.hasError
+                                    ? const Icon(Icons.inventory_2_outlined)
+                                    : const SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2)),
+                                title: Text(snapshot.hasError
+                                    ? 'İlan şu anda görüntülenemiyor'
+                                    : 'İlan yükleniyor…'),
+                                subtitle: snapshot.hasError
+                                    ? const Text(
+                                        'Yayından kaldırılmış olabilir.')
+                                    : null,
+                                trailing: IconButton(
+                                    tooltip: 'Favorilerden çıkar',
+                                    onPressed: () => _removeFavorite(id),
+                                    icon: const Icon(Icons.favorite,
+                                        color: Colors.pink))));
+                      }
+                      return PressableCard(
+                          onTap: () =>
+                              open(ItemDetailPage(itemId: id, api: items)),
+                          child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ClipRRect(
+                                        borderRadius: BorderRadius.circular(16),
+                                        child: SizedBox(
+                                            width: 82,
+                                            height: 94,
+                                            child: item.imageUrls.isEmpty
+                                                ? const ColoredBox(
+                                                    color: Color(0xffe5e6f4),
+                                                    child: Icon(
+                                                        Icons
+                                                            .inventory_2_outlined,
+                                                        color: spaceBlue))
+                                                : Image.network(
+                                                    items.resolveImageUrl(
+                                                        item.imageUrls.first),
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, __,
+                                                            ___) =>
+                                                        const Icon(Icons
+                                                            .broken_image_outlined)))),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          Text(item.title,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 16)),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                              '${item.city} / ${item.district}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontSize: 12)),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                              '${item.dailyPrice.toStringAsFixed(0)} ₺ / gün',
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  color: spaceBlue)),
+                                          if (!item.isActive)
+                                            const Text('Yayında değil')
+                                        ])),
+                                    IconButton(
+                                        tooltip: 'Favorilerden çıkar',
+                                        onPressed: () => _removeFavorite(id),
+                                        icon: const Icon(Icons.favorite,
+                                            color: Colors.pink)),
+                                  ])));
+                    },
+                  )),
+          ]);
 
   Widget _profile() {
     return ListView(

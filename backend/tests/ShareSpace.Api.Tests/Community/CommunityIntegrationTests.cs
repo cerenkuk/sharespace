@@ -230,6 +230,30 @@ public sealed class CommunityIntegrationTests
     }
 
     [Fact]
+    public async Task BookingStatusSeparatesOwnershipCalendarAndPublication()
+    {
+        using var w = new World(); await w.Init();
+        var owner = await w.Owner.GetFromJsonAsync<JsonElement>($"/api/items/{w.Item}");
+        Assert.Equal("owner", owner.GetProperty("bookingStatus").GetString());
+        Assert.False(owner.GetProperty("canReserve").GetBoolean());
+        Assert.True(owner.GetProperty("isActive").GetBoolean());
+        var renter = await w.Renter.GetFromJsonAsync<JsonElement>($"/api/items/{w.Item}");
+        Assert.Equal("available", renter.GetProperty("bookingStatus").GetString());
+        Assert.True(renter.GetProperty("canReserve").GetBoolean());
+        var guest = await w.Guest.GetFromJsonAsync<JsonElement>($"/api/items/{w.Item}");
+        Assert.Equal("loginRequired", guest.GetProperty("bookingStatus").GetString());
+        using (var scope = w.Factory.Services.CreateScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
+            (await db.Items.SingleAsync(x => x.Id == w.Item)).IsActive = false;
+            await db.SaveChangesAsync();
+        }
+        owner = await w.Owner.GetFromJsonAsync<JsonElement>($"/api/items/{w.Item}");
+        Assert.Equal("inactive", owner.GetProperty("bookingStatus").GetString());
+        Assert.False(owner.GetProperty("isActive").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Renter.GetAsync($"/api/items/{w.Item}")).StatusCode);
+    }
+
+    [Fact]
     public async Task RentalNotificationsArePrivateAndRemindersAreIdempotent()
     {
         using var w = new World(); await w.Init(); var id = await w.Reserve();

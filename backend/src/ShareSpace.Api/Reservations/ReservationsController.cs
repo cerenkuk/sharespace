@@ -37,7 +37,7 @@ public sealed class ReservationsController(ReservationService service, ShareSpac
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ReservationResponse>>> List(CancellationToken ct)
     {
-        var rows = await access.Participants(Actor).AsNoTracking().Where(x => x.RenterId == Actor).ToListAsync(ct);
+        var rows = await access.Participants(Actor).AsNoTracking().ToListAsync(ct);
         var result = new List<ReservationResponse>();
         foreach (var r in rows.OrderByDescending(x => x.CreatedAtUtc)) result.Add(await access.Response(r, Actor, ct));
         return Ok(result);

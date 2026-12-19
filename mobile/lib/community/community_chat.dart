@@ -8,59 +8,194 @@ import 'package:flutter/material.dart';
 import 'community_api.dart';
 import 'community_pages.dart';
 
-class ConversationPage extends StatelessWidget {
+class ConversationPage extends StatefulWidget {
   const ConversationPage({required this.api, required this.userId, super.key});
   final CommunityApi api;
   final String userId;
+  @override
+  State<ConversationPage> createState() => _ConversationPageState();
+}
+
+class _ConversationPageState extends State<ConversationPage> {
+  String _query = '';
+  bool _starting = false;
+  String _initials(String name) {
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).take(2);
+    return parts.isEmpty ? '?' : parts.map((x) => x[0]).join().toUpperCase();
+  }
+
+  String _time(BuildContext context, Json? message) {
+    final date =
+        DateTime.tryParse(message?['createdAt'] as String? ?? '')?.toLocal();
+    if (date == null) return 'Yeni';
+    final now = DateTime.now();
+    return DateUtils.isSameDay(date, now)
+        ? MaterialLocalizations.of(context).formatTimeOfDay(
+            TimeOfDay.fromDateTime(date),
+            alwaysUse24HourFormat: true)
+        : MaterialLocalizations.of(context).formatShortDate(date);
+  }
+
+  Future<void> _newChat(VoidCallback refresh) async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      final people = await widget.api.list('people');
+      if (!mounted) return;
+      String query = '';
+      final selected = await showDialog<Json>(
+          context: context,
+          builder: (dialog) => StatefulBuilder(builder: (dialog, update) {
+                final matches = people
+                    .where((u) => (u['name'] as String)
+                        .toLowerCase()
+                        .contains(query.toLowerCase()))
+                    .toList();
+                return AlertDialog(
+                    title: const Text('Yeni sohbet'),
+                    content: SizedBox(
+                        width: 420,
+                        height: max(
+                            180.0,
+                            min(
+                                420.0,
+                                (MediaQuery.sizeOf(dialog).height -
+                                        MediaQuery.viewInsetsOf(dialog)
+                                            .bottom) *
+                                    .5)),
+                        child: Column(children: [
+                          TextField(
+                              onChanged: (v) => update(() => query = v),
+                              decoration: const InputDecoration(
+                                  hintText: 'Kişi ara',
+                                  prefixIcon: Icon(Icons.search))),
+                          const SizedBox(height: 12),
+                          Expanded(
+                              child: matches.isEmpty
+                                  ? const Center(
+                                      child: Text('Kişi bulunamadı.'))
+                                  : ListView.builder(
+                                      itemCount: matches.length,
+                                      itemBuilder: (context, index) {
+                                        final user = matches[index];
+                                        return ListTile(
+                                            leading: CircleAvatar(
+                                                child: Text(_initials(
+                                                    user['name'] as String))),
+                                            title: Text(user['name'] as String),
+                                            onTap: () =>
+                                                Navigator.pop(dialog, user));
+                                      })),
+                        ])),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(dialog),
+                          child: const Text('Kapat'))
+                    ]);
+              }));
+      if (selected == null) return;
+      final row = await widget.api.request('conversations',
+          method: 'POST', body: {'peerId': selected['id']}) as Json;
+      if (mounted) {
+        await _open(row['id'] as String, selected['name'] as String, refresh);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Sohbet başlatılamadı. Tekrar dene.')));
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) =>
-      CommunityDataPage<(List<Json>, List<Json>)>(
+  Widget build(BuildContext context) => CommunityDataPage<List<Json>>(
         title: 'Sohbetler',
-        load: () async =>
-            (await api.list('conversations'), await api.list('people')),
-        content: (context, data, refresh) => [
-          if (data.$1.isEmpty) const ListTile(title: Text('Henüz sohbet yok.')),
-          for (final row in data.$1)
-            ListTile(
-              leading: Badge.count(
-                  count: row['unreadCount'] as int? ?? 0,
-                  isLabelVisible: (row['unreadCount'] as int? ?? 0) > 0,
-                  child: const Icon(Icons.chat_bubble_outline)),
-              title: Text(row['peerName'] as String),
-              subtitle: Text(
-                  (row['lastMessage'] as Json?)?['body'] as String? ??
-                      'Henüz mesaj yok',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
-              onTap: () => _open(context, row['id'] as String,
-                  row['peerName'] as String, refresh),
-            ),
-          if (data.$2.isNotEmpty)
-            const Padding(
-                padding: EdgeInsets.all(12), child: Text('Yeni sohbet başlat')),
-          for (final user in data.$2)
-            ListTile(
-              leading: const Icon(Icons.person_outline),
-              title: Text(user['name'] as String),
-              onTap: () => communityAction(context, () async {
-                final row = await api.request('conversations',
-                    method: 'POST', body: {'peerId': user['id']}) as Json;
-                if (context.mounted) {
-                  await _open(context, row['id'] as String,
-                      user['name'] as String, refresh);
-                }
+        load: () => widget.api.list('conversations'),
+        content: (context, rows, refresh) {
+          final visible = rows
+              .where((r) =>
+                  ('${r['peerName']} ${(r['lastMessage'] as Json?)?['body'] ?? ''}')
+                      .toLowerCase()
+                      .contains(_query.toLowerCase()))
+              .toList();
+          return [
+            TextField(
+                onChanged: (value) => setState(() => _query = value),
+                decoration: const InputDecoration(
+                    hintText: 'Sohbetlerinde ara',
+                    prefixIcon: Icon(Icons.search_rounded))),
+            FilledButton.icon(
+                onPressed: _starting ? null : () => _newChat(refresh),
+                icon: const Icon(Icons.edit_square),
+                label: Text(_starting ? 'Açılıyor…' : 'Yeni sohbet başlat')),
+            if (visible.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Column(children: [
+                    Icon(Icons.forum_outlined, size: 40),
+                    SizedBox(height: 12),
+                    Text(
+                        'Burada henüz sohbet yok. Bir ilan sahibine mesaj göndererek başlayabilirsin.',
+                        textAlign: TextAlign.center)
+                  ])),
+            for (final row in visible)
+              Builder(builder: (context) {
+                final last = row['lastMessage'] as Json?;
+                final count = row['unreadCount'] as int? ?? 0;
+                final name = row['peerName'] as String? ?? 'Kullanıcı';
+                return ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    leading: Badge.count(
+                        count: count,
+                        isLabelVisible: count > 0,
+                        child: CircleAvatar(
+                            radius: 25,
+                            backgroundColor: const Color(0xffe2dcfa),
+                            child: Text(_initials(name),
+                                style: const TextStyle(
+                                    color: Color(0xff5556a3),
+                                    fontWeight: FontWeight.w800)))),
+                    title: Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontWeight:
+                                count > 0 ? FontWeight.w800 : FontWeight.w600)),
+                    subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text(
+                            last == null
+                                ? 'İlk mesajı gönder'
+                                : '${last['senderId'] == widget.userId ? 'Sen: ' : ''}${last['body']}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontWeight: count > 0
+                                    ? FontWeight.w600
+                                    : FontWeight.normal))),
+                    trailing: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(_time(context, last),
+                              style: Theme.of(context).textTheme.labelSmall),
+                          const SizedBox(height: 8),
+                          const Icon(Icons.chevron_right, size: 18)
+                        ]),
+                    onTap: () => _open(row['id'] as String, name, refresh));
               }),
-            ),
-        ],
+          ];
+        },
       );
-
-  Future<void> _open(BuildContext context, String id, String name,
-      VoidCallback refresh) async {
+  Future<void> _open(String id, String name, VoidCallback refresh) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) =>
-            CommunityChat(api: api, id: id, name: name, userId: userId)));
-    if (context.mounted) refresh();
+        builder: (_) => CommunityChat(
+            api: widget.api, id: id, name: name, userId: widget.userId)));
+    if (mounted) refresh();
   }
 }
 

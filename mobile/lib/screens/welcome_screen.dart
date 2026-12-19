@@ -1,3 +1,4 @@
+import '../design/sharespace_logo.dart';
 import 'package:flutter/material.dart';
 import '../design/space_design.dart';
 
@@ -16,14 +17,16 @@ class WelcomeScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const Row(children: [
-                              Icon(Icons.blur_on_rounded,
-                                  color: spaceBlue, size: 32),
+                              ShareSpaceLogo(width: 48, height: 32),
                               SizedBox(width: 10),
-                              Text('ShareSpace',
-                                  style: TextStyle(
-                                      fontSize: 23,
-                                      fontWeight: FontWeight.w800,
-                                      color: spaceInk))
+                              Expanded(
+                                  child: Text('ShareSpace',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 23,
+                                          fontWeight: FontWeight.w800,
+                                          color: spaceInk)))
                             ]),
                             const SizedBox(height: 40),
                             const SpaceArtwork(height: 240),

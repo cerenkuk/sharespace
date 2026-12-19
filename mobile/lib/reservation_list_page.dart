@@ -18,6 +18,7 @@ class _ReservationListPageState extends State<ReservationListPage> {
               defaultValue: 'http://10.0.2.2:5125'));
   late Future<List<Map<String, dynamic>>> _items;
   bool _activeOnly = false;
+  bool _pastOnly = false;
 
   @override
   void initState() {
@@ -51,8 +52,8 @@ class _ReservationListPageState extends State<ReservationListPage> {
       return;
     }
     if (!mounted) return;
-    final cancellable =
-        item['status'] == 'Pending' || item['status'] == 'Approved';
+    final cancellable = item['isRenter'] != false &&
+        (item['status'] == 'Pending' || item['status'] == 'Approved');
     final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -132,6 +133,10 @@ class _ReservationListPageState extends State<ReservationListPage> {
                       !_activeOnly ||
                       ['Pending', 'Approved', 'Active']
                           .contains(item['status']))
+                  .where((item) =>
+                      !_pastOnly ||
+                      ['Completed', 'Cancelled', 'Rejected']
+                          .contains(item['status']))
                   .toList();
               return RefreshIndicator(
                   onRefresh: _refresh,
@@ -151,14 +156,32 @@ class _ReservationListPageState extends State<ReservationListPage> {
                       Wrap(spacing: 8, children: [
                         ChoiceChip(
                             label: const Text('Tümü'),
-                            selected: !_activeOnly,
-                            onSelected: (_) =>
-                                setState(() => _activeOnly = false)),
+                            selected: !_activeOnly && !_pastOnly,
+                            onSelected: (_) {
+                              setState(() {
+                                _activeOnly = false;
+                                _pastOnly = false;
+                              });
+                              _refresh();
+                            }),
                         ChoiceChip(
                             label: const Text('Devam edenler'),
                             selected: _activeOnly,
-                            onSelected: (_) =>
-                                setState(() => _activeOnly = true)),
+                            onSelected: (_) {
+                              setState(() {
+                                _activeOnly = true;
+                                _pastOnly = false;
+                              });
+                            }),
+                        ChoiceChip(
+                            label: const Text('Geçmiş'),
+                            selected: _pastOnly,
+                            onSelected: (_) {
+                              setState(() {
+                                _activeOnly = false;
+                                _pastOnly = true;
+                              });
+                            }),
                       ]),
                       const SizedBox(height: 16),
                       ...(items.isEmpty
@@ -188,6 +211,14 @@ class _ReservationListPageState extends State<ReservationListPage> {
                                                           FontWeight.w700))),
                                           StatusBadge(item['status'] as String),
                                         ]),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                            item['isRenter'] == false
+                                                ? 'İlan sahibi olarak'
+                                                : 'Kiracı olarak',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall),
                                         const SizedBox(height: 14),
                                         Text(
                                             '${friendlyDate(item['startDate'])} → ${friendlyDate(item['endDate'])}',

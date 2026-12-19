@@ -105,10 +105,14 @@ class ItemDetailModel {
     required this.imageUrls,
     required this.unavailableRanges,
     this.canReserve = false,
+    this.isActive = true,
+    this.bookingStatus,
     this.blockedDates = const [],
   });
 
   final bool canReserve;
+  final bool isActive;
+  final String? bookingStatus;
   final List<UnavailablePeriod> blockedDates;
   final String id;
   final String ownerId;
@@ -137,6 +141,8 @@ class ItemDetailModel {
     return ItemDetailModel(
       id: json['id'] as String,
       canReserve: json['canReserve'] as bool? ?? false,
+      isActive: json['isActive'] as bool? ?? true,
+      bookingStatus: json['bookingStatus'] as String?,
       ownerId: json['ownerId'] as String,
       categoryId: json['categoryId'] as String,
       categoryName: json['categoryName'] as String? ?? 'Genel',

@@ -137,6 +137,21 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
   @override
   Widget build(BuildContext context) {
     final item = _item;
+    final owner = item != null &&
+        (item.bookingStatus == 'owner' || _myId == item.ownerId);
+    final closed = item != null &&
+        (!item.isActive ||
+            item.bookingStatus == 'inactive' ||
+            item.bookingStatus == 'moderated');
+    final bookingLabel = item == null
+        ? ''
+        : closed
+            ? 'İlan şu anda kiralamaya kapalı'
+            : owner
+                ? 'Bu senin ilanın'
+                : item.canReserve
+                    ? 'Kirala (${item.dailyPrice.toStringAsFixed(0)} ₺/gün)'
+                    : 'Kiralamak için giriş yap';
     return Scaffold(
       appBar: AppBar(
           title: Text(item?.title ?? 'İlan Detayı',
@@ -178,9 +193,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                                         itemName: item.title)))
                             : null,
                         icon: const Icon(Icons.event_available),
-                        label: Text(item.canReserve
-                            ? 'Kirala (${item.dailyPrice.toStringAsFixed(0)} ₺/gün)'
-                            : 'Bu ilan kiralamaya açık değil'),
+                        label: Text(bookingLabel),
                       ),
                     ),
                   ),
@@ -321,14 +334,19 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                                           style: TextStyle(
                                               fontWeight: FontWeight.w800)),
                                       const SizedBox(height: 8),
-                                      Text(nextAvailableDay(
-                                                  item.blockedDates) ==
-                                              istanbulToday()
-                                          ? 'Bugün müsait'
-                                          : 'İlk müsait gün: ${friendlyDate(nextAvailableDay(item.blockedDates).toIso8601String())}'),
+                                      Text(closed
+                                          ? 'İlan kiralamaya kapalı'
+                                          : nextAvailableDay(
+                                                      item.blockedDates) ==
+                                                  istanbulToday()
+                                              ? 'Takvim bugün boş'
+                                              : 'İlk müsait gün: ${friendlyDate(nextAvailableDay(item.blockedDates).toIso8601String())}'),
                                       const SizedBox(height: 6),
-                                      const Text(
-                                          'Aşağıdaki dolu/kapalı aralıklar dışındaki ileri tarihler için talep gönderebilirsin. Başlangıç ve iade günleri dahildir.'),
+                                      Text(closed
+                                          ? 'Bu ilan için şu anda yeni talep gönderilemez.'
+                                          : owner
+                                              ? 'Bu senin ilanın; kendi ilanını kiralayamazsın. Diğer kullanıcılar boş günler için talep gönderebilir.'
+                                              : 'Dolu/kapalı aralıklar dışındaki ileri tarihler için talep gönderebilirsin. Başlangıç ve iade günleri dahildir.'),
                                     ]))),
                         const SizedBox(height: 12),
                         ItemReviewsSection(api: _api, itemId: item.id),
@@ -337,7 +355,9 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                             style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 6),
                         if (item.unavailableRanges.isEmpty)
-                          const Text('Şu an tüm tarihler müsait görünüyor.')
+                          Text(closed
+                              ? 'İlan yeniden açılana kadar rezervasyon alınmaz.'
+                              : 'Takvimde kayıtlı dolu/kapalı gün bulunmuyor.')
                         else
                           ...item.unavailableRanges.map(
                             (r) => ListTile(

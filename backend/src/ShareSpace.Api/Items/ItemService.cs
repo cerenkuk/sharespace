@@ -95,7 +95,10 @@ public sealed class ItemService(
             .Include(i => i.Availabilities)
             .FirstOrDefaultAsync(i => i.Id == id, ct);
 
-        if (item is null || ((!item.IsActive || await db.Set<ListingModeration>().AnyAsync(x => x.Id == item.Id, ct)) && item.OwnerId != actorId)) return null;
+        if (item is null) return null;
+        var moderated = await db.Set<ListingModeration>().AnyAsync(x => x.Id == item.Id, ct);
+        if ((!item.IsActive || moderated) && item.OwnerId != actorId) return null;
+        var bookingStatus = !item.IsActive ? "inactive" : moderated ? "moderated" : !actorId.HasValue ? "loginRequired" : item.OwnerId == actorId.Value ? "owner" : "available";
 
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
         var activeReservations = await db.Reservations
@@ -132,7 +135,7 @@ public sealed class ItemService(
             item.Title, item.Description, item.DailyPrice, item.DepositAmount,
             item.Condition, item.AgeInMonths, item.City, item.District,
             item.Latitude, item.Longitude, item.IsActive, item.CreatedAtUtc,
-            images, unavailable, item.IsActive && actorId.HasValue && item.OwnerId != actorId.Value && !await db.Set<ListingModeration>().AnyAsync(x => x.Id == item.Id, ct));
+            images, unavailable, bookingStatus == "available", bookingStatus);
     }
 
     public async Task<IReadOnlyList<ItemSummaryDto>> SearchItemsAsync(ItemSearchQuery q, CancellationToken ct = default, Guid? ownerId = null)
