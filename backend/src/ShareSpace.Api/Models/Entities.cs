@@ -48,3 +48,13 @@ public class PasswordResetToken
 }
 
 public record RentalHistoryItem(Guid Id, Guid ItemId, string ItemTitle, DateTime StartDate, DateTime EndDate, string Status);
+
+public class RefreshSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public string TokenHash { get; set; } = "";
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public User User { get; set; } = null!;
+}

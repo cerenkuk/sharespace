@@ -388,10 +388,19 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
             TextField(
                 controller: _search,
                 onChanged: (value) => setState(() => _keyword = value),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                     hintText: 'Ne arıyorsun?',
                     prefixIcon: Icon(Icons.search_rounded),
-                    suffixIcon: Icon(Icons.tune_rounded))),
+                    suffixIcon: IconButton(
+                        tooltip: 'Gelişmiş filtreleme',
+                        onPressed: () {
+                          FocusScope.of(context).unfocus();
+                          open(ItemExplorePage(
+                              api: items,
+                              initialKeyword: _search.text,
+                              openFilters: true));
+                        },
+                        icon: const Icon(Icons.tune_rounded)))),
             const SizedBox(height: 16),
             PressableCard(
                 color: const Color(0xff6264b7),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -13,25 +14,127 @@ class SessionExpiredException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({String? baseUrl})
-      : baseUrl = baseUrl ??
+  ApiClient({String? baseUrl, http.Client? client})
+      : _client = client ?? http.Client(),
+        baseUrl = baseUrl ??
             '${const String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:5125')}/api';
   final String baseUrl;
+  final http.Client _client;
+  static final Map<String, Future<void>> _refreshes = {};
+  static int _authEpoch = 0;
+
+  Map<String, dynamic>? _credentials(SharedPreferences p) {
+    try {
+      final raw = p.getString('session_credentials');
+      return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _storeCredentials(Map<String, dynamic> data) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('session_credentials', jsonEncode(data));
+    await p.setString('token', data['token'] as String);
+    if (data['userId'] != null) {
+      await p.setString('account_id', data['userId'] as String);
+    }
+  }
+
+  bool _expiresSoon(String? token) {
+    try {
+      final payload = jsonDecode(utf8.decode(
+              base64Url.decode(base64Url.normalize(token!.split('.')[1]))))
+          as Map<String, dynamic>;
+      return (payload['exp'] as num) * 1000 <=
+          DateTime.now().millisecondsSinceEpoch + 60000;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _renew({bool force = false}) async {
+    final p = await SharedPreferences.getInstance();
+    final data = _credentials(p);
+    if (data?['refreshToken'] == null ||
+        (!force && !_expiresSoon(data?['token'] as String?))) {
+      return;
+    }
+    final existing = _refreshes[baseUrl];
+    if (existing != null) return existing;
+    final future = _performRefresh(data!['refreshToken'] as String);
+    _refreshes[baseUrl] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_refreshes[baseUrl], future)) _refreshes.remove(baseUrl);
+    }
+  }
+
+  Future<void> _performRefresh(String refreshToken) async {
+    final epoch = _authEpoch;
+    final response = await _client
+        .post(Uri.parse('$baseUrl/auth/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refreshToken': refreshToken}))
+        .timeout(const Duration(seconds: 90));
+    if (epoch != _authEpoch) throw SessionExpiredException();
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw SessionExpiredException();
+    }
+    if (response.statusCode != 200) {
+      throw Exception('Oturum şu anda yenilenemiyor. Tekrar dene.');
+    }
+    await _storeCredentials(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  Future<void> _authenticate(String path, Map<String, dynamic> body) async {
+    final epoch = ++_authEpoch;
+    final attempts = path == 'login' ? 2 : 1;
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      try {
+        final response = await _client
+            .post(Uri.parse('$baseUrl/auth/$path'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode(body))
+            .timeout(const Duration(seconds: 90));
+        if ([502, 503, 504].contains(response.statusCode) &&
+            attempt + 1 < attempts) {
+          continue;
+        }
+        if (response.statusCode == 401) {
+          throw Exception('E-posta veya şifre hatalı.');
+        }
+        if (response.statusCode != 200) throw Exception(_message(response));
+        if (epoch == _authEpoch) {
+          await _storeCredentials(
+              jsonDecode(response.body) as Map<String, dynamic>);
+        }
+        return;
+      } on TimeoutException {
+        if (attempt + 1 < attempts) continue;
+        throw Exception('Sunucu yanıtı gecikti. Biraz bekleyip tekrar dene.');
+      } on SocketException {
+        if (attempt + 1 < attempts) continue;
+        throw Exception(
+            'Bağlantı kesildi. İnternetini kontrol edip tekrar dene.');
+      } on http.ClientException {
+        if (attempt + 1 < attempts) continue;
+        throw Exception(
+            'Bağlantı kesildi. İnternetini kontrol edip tekrar dene.');
+      }
+    }
+  }
+
   String get serverBaseUrl => baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
   Future<Map<String, String>> authorizationHeaders() async {
+    await _renew();
     final p = await SharedPreferences.getInstance();
-    final token = p.getString('token');
+    final token = _credentials(p)?['token'] as String? ?? p.getString('token');
     return {
       'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token'
     };
-  }
-
-  Future<void> _saveToken(String token, {String? userId}) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString('token', token);
-    await preferences.remove('account_id');
-    if (userId != null) await preferences.setString('account_id', userId);
   }
 
   Future<String?> accountId() async {
@@ -45,7 +148,19 @@ class ApiClient {
   }
 
   Future<void> clearSession() async {
+    ++_authEpoch;
     final preferences = await SharedPreferences.getInstance();
+    final refresh = _credentials(preferences)?['refreshToken'];
+    if (refresh != null) {
+      try {
+        await _client
+            .post(Uri.parse('$baseUrl/auth/logout'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({'refreshToken': refresh}))
+            .timeout(const Duration(seconds: 8));
+      } catch (_) {/* Local logout is available offline. */}
+    }
+    await preferences.remove('session_credentials');
     final pushToken = preferences.getString('push_token');
     if (pushToken != null) {
       try {
@@ -77,24 +192,12 @@ class ApiClient {
     return preferences.getString('token')?.isNotEmpty ?? false;
   }
 
-  Future<void> register(String email, String password, String fullName) async {
-    final r = await http.post(Uri.parse('$baseUrl/auth/register'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(
-            {'email': email, 'password': password, 'fullName': fullName}));
-    if (r.statusCode != 200) throw Exception(_message(r));
-    await _saveToken(jsonDecode(r.body)['token'],
-        userId: jsonDecode(r.body)['userId'] as String?);
-  }
+  Future<void> register(String email, String password, String fullName) =>
+      _authenticate('register',
+          {'email': email, 'password': password, 'fullName': fullName});
 
-  Future<void> login(String email, String password) async {
-    final r = await http.post(Uri.parse('$baseUrl/auth/login'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'email': email, 'password': password}));
-    if (r.statusCode != 200) throw Exception('E-posta veya şifre hatalı.');
-    await _saveToken(jsonDecode(r.body)['token'],
-        userId: jsonDecode(r.body)['userId'] as String?);
-  }
+  Future<void> login(String email, String password) =>
+      _authenticate('login', {'email': email, 'password': password});
 
   Future<String?> requestPasswordReset(String email) async {
     final response = await http.post(
@@ -124,9 +227,17 @@ class ApiClient {
   }
 
   Future<UserProfile> me() async {
-    final r = await http
+    var r = await _client
         .get(Uri.parse('$baseUrl/me'), headers: await authorizationHeaders())
         .timeout(const Duration(seconds: 90));
+    if (r.statusCode == 401 &&
+        _credentials(await SharedPreferences.getInstance())?['refreshToken'] !=
+            null) {
+      await _renew(force: true);
+      r = await _client
+          .get(Uri.parse('$baseUrl/me'), headers: await authorizationHeaders())
+          .timeout(const Duration(seconds: 90));
+    }
     if (r.statusCode == 401 || r.statusCode == 403) {
       throw SessionExpiredException();
     }

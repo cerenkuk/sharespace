@@ -8,6 +8,7 @@ namespace ShareSpace.Api.Persistence;
 
 public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> options) : DbContext(options)
 {
+    public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
@@ -29,6 +30,9 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<RefreshSession>().HasIndex(x => x.TokenHash).IsUnique();
+        modelBuilder.Entity<RefreshSession>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
+        modelBuilder.Entity<RefreshSession>().HasIndex(x => x.UserId);
         modelBuilder.Entity<User>().HasIndex(x => x.Email).IsUnique();
         modelBuilder.Entity<UserProfile>().HasKey(x => x.UserId);
         modelBuilder.Entity<User>().HasOne(x => x.Profile).WithOne(x => x.User).HasForeignKey<UserProfile>(x => x.UserId);

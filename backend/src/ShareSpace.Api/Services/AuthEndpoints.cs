@@ -17,6 +17,7 @@ public static class AuthEndpoints
 {
 public static void MapAuthEndpoints(this WebApplication app)
 {
+app.MapSessionEndpoints();
 app.MapGet("/uploads/profiles/{name}", async (string name, ShareSpaceDbContext db, IMediaStorage storage) =>
 {
     if (name != Path.GetFileName(name) || !await db.UserProfiles.AnyAsync(x => x.PhotoUrl == "/uploads/profiles/" + name)) return Results.NotFound();
@@ -41,7 +42,7 @@ app.MapPost("/api/auth/register", async (RegisterRequest request, ShareSpaceDbCo
     user.Roles.Add(new UserRole { UserId = user.Id, Role = "User" });
     db.Users.Add(user);
     await db.SaveChangesAsync();
-    return Results.Ok(new AuthResponse(auth.CreateToken(user), user.Id));
+    return Results.Ok(await SessionTokens.Issue(user, db, auth));
 });
 
 app.MapPost("/api/auth/login", async (LoginRequest request, ShareSpaceDbContext db, IAuthService auth) =>
@@ -51,7 +52,7 @@ app.MapPost("/api/auth/login", async (LoginRequest request, ShareSpaceDbContext 
     var user = await db.Users.Include(x => x.Roles).SingleOrDefaultAsync(x => x.Email == email);
     return user is null || !auth.VerifyPassword(request.Password, user.PasswordHash)
         ? Results.Unauthorized()
-        : Results.Ok(new AuthResponse(auth.CreateToken(user), user.Id));
+        : Results.Ok(await SessionTokens.Issue(user, db, auth));
 });
 
 app.MapPost("/api/auth/forgot-password", async (ForgotPasswordRequest request, ShareSpaceDbContext db, IConfiguration config, IWebHostEnvironment environment, ILogger<Program> logger) =>
@@ -90,6 +91,8 @@ app.MapPost("/api/auth/reset-password", async (ResetPasswordRequest request, Sha
     if (resetToken is null || resetToken.ExpiresAt <= DateTime.UtcNow) return Results.BadRequest(new { message = "Şifre yenileme kodu geçersiz veya süresi dolmuş." });
     user!.PasswordHash = auth.HashPassword(request.NewPassword);
     resetToken.UsedAt = DateTime.UtcNow;
+    await db.RefreshSessions.Where(x => x.UserId == user!.Id && x.RevokedAt == null)
+        .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTime.UtcNow));
     await db.SaveChangesAsync();
     return Results.NoContent();
 });

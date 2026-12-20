@@ -211,6 +211,15 @@ class ItemApi {
         _client = client ?? http.Client(),
         baseUrl = baseUrl ?? (session ?? ApiClient()).serverBaseUrl;
 
+  Future<Map<String, dynamic>> ownerTrust(String ownerId) async {
+    final response = await _client
+        .get(Uri.parse('$baseUrl/api/community/users/$ownerId/trust'),
+            headers: await _headers())
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) throw Exception('Güven puanı yüklenemedi.');
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   final ApiClient _session;
   ApiClient get session => _session;
   final http.Client _client;

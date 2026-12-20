@@ -16,6 +16,7 @@ parser.add_argument('--project', type=Path, default=ROOT/'backend/src/ShareSpace
 parser.add_argument('--report', type=Path, default=ROOT/'backend/TestResults/postgresql-migrations/results.json')
 args = parser.parse_args()
 PROJECT = args.project.resolve()
+MIGRATION_COUNT = str(sum(1 for p in (PROJECT/'Persistence/Migrations').glob('[0-9]*_*.cs') if not p.name.endswith('.Designer.cs')))
 REPORT = args.report.resolve()
 REPORT.parent.mkdir(parents=True, exist_ok=True)
 LOG = REPORT.parent / 'migration-check.log'
@@ -86,7 +87,7 @@ try:
     create('fresh')
     create('upgrade')
     migrate('fresh')
-    check('Blank PostgreSQL database applies all 8 migrations', sql('fresh', 'SELECT count(*) FROM "__EFMigrationsHistory";') == '8')
+    check(f'Blank PostgreSQL database applies all {MIGRATION_COUNT} migrations', sql('fresh', 'SELECT count(*) FROM "__EFMigrationsHistory";') == MIGRATION_COUNT)
     check('Canonical category seed contains 6 rows', sql('fresh', 'SELECT count(*) FROM "Categories";') == '6')
 
     migrate('upgrade', '20261106133000_ReservationOverlapGuard')
@@ -108,7 +109,16 @@ try:
     migrate('upgrade')
     check('Community upgrade preserves users, listings, favorites, rentals and frozen prices', assert_state('upgrade'))
     migrate('upgrade')
-    check('Repeated migration application is idempotent', assert_state('upgrade') and sql('upgrade', 'SELECT count(*) FROM "__EFMigrationsHistory";') == '8')
+    check('Repeated migration application is idempotent', assert_state('upgrade') and sql('upgrade', 'SELECT count(*) FROM "__EFMigrationsHistory";') == MIGRATION_COUNT)
+    sql('upgrade', f'''INSERT INTO "RefreshSessions" ("Id","UserId","TokenHash","ExpiresAt")
+      VALUES ('a0000000-0000-0000-0000-000000000001','{OWNER}','fixture-refresh-hash',now()+interval '90 days');
+      DO $$ BEGIN BEGIN
+        INSERT INTO "RefreshSessions" ("Id","UserId","TokenHash","ExpiresAt")
+        VALUES ('a0000000-0000-0000-0000-000000000002','{OWNER}','fixture-refresh-hash',now()+interval '90 days');
+        RAISE EXCEPTION 'Refresh token uniqueness was not enforced';
+      EXCEPTION WHEN unique_violation THEN NULL; END; END $$;''')
+    check('Persistent session migration preserves data and enforces unique refresh hashes', assert_state('upgrade') and sql('upgrade', 'SELECT count(*) FROM "RefreshSessions";') == '1')
+
 
     sql('upgrade', f'''DO $$ BEGIN
      BEGIN INSERT INTO "Reservations" ("Id","ItemId","RenterId","StartDate","EndDate","Status","CreatedAtUtc") VALUES
@@ -135,10 +145,14 @@ try:
         create(target)
         command(['docker', 'exec', '-i', CONFIG['name'], 'pg_restore', '-U', CONFIG['user'], '-d', target, '--exit-on-error'], data=dump)
     check('pg_dump/pg_restore preserves core and community data', assert_state('restorecheck') and sql('restorecheck', 'SELECT count(*) FROM "Messages";') == '1')
+    migrate('rollbackcheck', 'NotificationPreferences')
+    check('Persistent session rollback preserves accounts and rentals', assert_state('rollbackcheck') and sql('rollbackcheck', "SELECT to_regclass('public.\"RefreshSessions\"') IS NULL;") == 't')
+    migrate('rollbackcheck')
+    check('Persistent session migration reapplies cleanly', assert_state('rollbackcheck') and sql('rollbackcheck', 'SELECT count(*) FROM "RefreshSessions";') == '0')
     migrate('rollbackcheck', 'SecureRentalSnapshots')
     check('Community rollback preserves previous modules', assert_state('rollbackcheck') and sql('rollbackcheck', "SELECT to_regclass('public.\"Messages\"') IS NULL;") == 't')
     migrate('rollbackcheck')
-    check('Reapplying community after rollback succeeds', assert_state('rollbackcheck') and sql('rollbackcheck', 'SELECT count(*) FROM "__EFMigrationsHistory";') == '8')
+    check('Reapplying community after rollback succeeds', assert_state('rollbackcheck') and sql('rollbackcheck', 'SELECT count(*) FROM "__EFMigrationsHistory";') == MIGRATION_COUNT)
 
     create('orphancheck')
     migrate('orphancheck', 'AddAuthProfile')

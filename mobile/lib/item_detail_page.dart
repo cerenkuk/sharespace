@@ -1,3 +1,4 @@
+import 'owner_trust_card.dart';
 import 'package:flutter/services.dart';
 import 'services/device_bridge.dart';
 import 'item_reviews_section.dart';
@@ -259,6 +260,8 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                                   : 'İlan sahibine mesaj gönder')),
                           const SizedBox(height: 12),
                         ],
+                        OwnerTrustCard(api: _api, ownerId: item.ownerId),
+                        const SizedBox(height: 12),
                         Wrap(
                           spacing: 8,
                           children: [

@@ -3,7 +3,13 @@ import 'item_api.dart';
 import 'item_detail_page.dart';
 
 class ItemExplorePage extends StatefulWidget {
-  const ItemExplorePage({this.api, super.key});
+  const ItemExplorePage(
+      {this.api,
+      this.initialKeyword = '',
+      this.openFilters = false,
+      super.key});
+  final String initialKeyword;
+  final bool openFilters;
   final ItemApi? api;
 
   @override
@@ -29,7 +35,13 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
   @override
   void initState() {
     super.initState();
+    _searchCtrl.text = widget.initialKeyword;
     _loadInitial();
+    if (widget.openFilters) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openFilterSheet();
+      });
+    }
   }
 
   Future<void> _loadInitial() async {
@@ -39,7 +51,15 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
     });
     try {
       final cats = await _api.getCategories();
-      final list = await _api.searchItems();
+      final list = await _api.searchItems(
+          keyword: _searchCtrl.text,
+          categoryId: _selectedCategoryId,
+          city: _cityFilter,
+          minPrice: _minPrice,
+          maxPrice: _maxPrice,
+          startDate: _dateRange?.start,
+          endDate: _dateRange?.end,
+          sortBy: _sortBy);
       if (!mounted) return;
       setState(() {
         _categories = cats;
@@ -100,6 +120,7 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
         TextEditingController(text: _maxPrice?.toStringAsFixed(0) ?? '');
     DateTimeRange? tempRange = _dateRange;
     String tempSort = _sortBy;
+    String? filterError;
 
     showModalBottomSheet<void>(
       context: context,
@@ -187,6 +208,9 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                   ],
                   onChanged: (v) => setModalState(() => tempSort = v ?? ''),
                 ),
+                if (filterError != null)
+                  Text(filterError!,
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -210,12 +234,25 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                     Expanded(
                       child: FilledButton(
                         onPressed: () {
+                          final min = double.tryParse(
+                              minCtrl.text.trim().replaceAll(',', '.'));
+                          final max = double.tryParse(
+                              maxCtrl.text.trim().replaceAll(',', '.'));
+                          if ((minCtrl.text.trim().isNotEmpty &&
+                                  (min == null || !min.isFinite || min < 0)) ||
+                              (maxCtrl.text.trim().isNotEmpty &&
+                                  (max == null || !max.isFinite || max < 0)) ||
+                              (min != null && max != null && min > max)) {
+                            setModalState(() => filterError =
+                                'Geçerli bir fiyat aralığı girin. Min fiyat max fiyattan büyük olamaz.');
+                            return;
+                          }
                           setState(() {
                             _cityFilter = cityCtrl.text.trim().isEmpty
                                 ? null
                                 : cityCtrl.text.trim();
-                            _minPrice = double.tryParse(minCtrl.text.trim());
-                            _maxPrice = double.tryParse(maxCtrl.text.trim());
+                            _minPrice = min;
+                            _maxPrice = max;
                             _dateRange = tempRange;
                             _sortBy = tempSort;
                           });

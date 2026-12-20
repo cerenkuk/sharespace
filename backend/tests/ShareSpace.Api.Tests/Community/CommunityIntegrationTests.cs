@@ -54,6 +54,23 @@ public sealed class CommunityIntegrationTests
     }
 
     [Fact]
+    public async Task OtherUsersCanReadTrustSummaryWithoutPrivateInputs()
+    {
+        using var w = new World(); await w.Init();
+        var response = await w.Renter.GetAsync($"/api/community/users/{w.OwnerId}/trust");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(w.OwnerId, body.GetProperty("userId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("score").ValueKind);
+        Assert.Equal(0, body.GetProperty("completedRentals").GetInt32());
+        Assert.False(body.TryGetProperty("inputs", out _));
+        Assert.False(body.TryGetProperty("email", out _));
+        Assert.False(body.TryGetProperty("phone", out _));
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Renter.GetAsync($"/api/community/users/{Guid.NewGuid()}/trust")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await w.Guest.GetAsync($"/api/community/users/{w.OwnerId}/trust")).StatusCode);
+    }
+
+    [Fact]
     public async Task MessagingUsesRealAccountsAndMembershipAndRetriesDoNotDuplicateMessages()
     {
         using var w = new World(); await w.Init();

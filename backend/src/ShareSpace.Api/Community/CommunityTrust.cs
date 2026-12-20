@@ -107,25 +107,7 @@ public sealed class CommunityTrust(ShareSpaceDbContext db, CommunityDirectory di
     [HttpGet("trust")]
     public async Task<IActionResult> Trust(CancellationToken ct)
     {
-        var rentals = Rentals(Actor);
-        var completed = rentals.Where(x => x.Status == ReservationStatus.Completed);
-        var ids = completed.Select(x => x.Id);
-        var returns = await db.ReturnRecords.Where(x => ids.Contains(x.ReservationId))
-            .Join(completed, x => x.ReservationId, x => x.Id, (record, rental) => new
-            {
-                record.VerifiedAtUtc, rental.EndDate,
-                Delivered = db.DeliveryRecords.Any(d => d.ReservationId == rental.Id)
-            }).ToListAsync(ct);
-        var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
-        var inputs = new TrustInputs(
-            await completed.CountAsync(ct),
-            await rentals.CountAsync(x => x.Status == ReservationStatus.Cancelled && x.RenterId == Actor, ct),
-            await db.Set<Complaint>().Where(x => x.TargetType == "rental" && x.Status == "upheld"
-                && x.ReporterId != Actor && ids.Contains(x.TargetId)).Select(x => x.TargetId).Distinct().CountAsync(ct),
-            returns.Count,
-            returns.Count(x => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(x.VerifiedAtUtc, timeZone).DateTime) <= x.EndDate),
-            await db.Set<Review>().Where(x => x.RecipientId == Actor).AverageAsync(x => (double?)x.Stars, ct),
-            returns.Count(x => x.Delivered));
+        var inputs = await Inputs(Actor, ct);
         var score = TrustCalculator.Calculate(inputs, options.Value);
         var now = clock.GetUtcNow();
         var actor = Actor;
@@ -137,6 +119,39 @@ public sealed class CommunityTrust(ShareSpaceDbContext db, CommunityDirectory di
             WHERE "TrustScores"."CalculatedAt" <= EXCLUDED."CalculatedAt"
             """, ct);
         return Ok(new { score, label = TrustCalculator.Label(score), inputs, weights = options.Value });
+    }
+
+    [HttpGet("users/{userId:guid}/trust")]
+    public async Task<IActionResult> PublicTrust(Guid userId, CancellationToken ct)
+    {
+        if (!await db.Users.AnyAsync(x => x.Id == userId, ct)) return NotFound();
+        var inputs = await Inputs(userId, ct);
+        var score = TrustCalculator.Calculate(inputs, options.Value);
+        var name = await db.UserProfiles.Where(x => x.UserId == userId).Select(x => x.FullName).SingleAsync(ct);
+        return Ok(new { userId, name, score, label = TrustCalculator.Label(score), completedRentals = inputs.Completed, minimumCompleted = options.Value.MinimumCompleted });
+    }
+
+    private async Task<TrustInputs> Inputs(Guid userId, CancellationToken ct)
+    {
+        var rentals = Rentals(userId);
+        var completed = rentals.Where(x => x.Status == ReservationStatus.Completed);
+        var ids = completed.Select(x => x.Id);
+        var returns = await db.ReturnRecords.Where(x => ids.Contains(x.ReservationId))
+            .Join(completed, x => x.ReservationId, x => x.Id, (record, rental) => new
+            {
+                record.VerifiedAtUtc, rental.EndDate,
+                Delivered = db.DeliveryRecords.Any(d => d.ReservationId == rental.Id)
+            }).ToListAsync(ct);
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+        return new TrustInputs(
+            await completed.CountAsync(ct),
+            await rentals.CountAsync(x => x.Status == ReservationStatus.Cancelled && x.RenterId == userId, ct),
+            await db.Set<Complaint>().Where(x => x.TargetType == "rental" && x.Status == "upheld"
+                && x.ReporterId != userId && ids.Contains(x.TargetId)).Select(x => x.TargetId).Distinct().CountAsync(ct),
+            returns.Count,
+            returns.Count(x => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(x.VerifiedAtUtc, timeZone).DateTime) <= x.EndDate),
+            await db.Set<Review>().Where(x => x.RecipientId == userId).AverageAsync(x => (double?)x.Stars, ct),
+            returns.Count(x => x.Delivered));
     }
 
     [HttpGet("sustainability")]
