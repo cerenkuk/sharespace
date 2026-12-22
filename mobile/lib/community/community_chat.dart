@@ -277,8 +277,8 @@ class _CommunityChatState extends State<CommunityChat> {
     _reading = true;
     final id = _pendingRead!;
     try {
-      await widget.api.request('conversations/${widget.id}/read',
-          method: 'PUT', body: {'lastMessageId': id});
+      await widget.api
+          .markConversationRead(widget.id, id, userId: widget.userId);
       if (_pendingRead == id) _pendingRead = null;
     } catch (_) {
       // Keep the cursor until the server acknowledges the read.

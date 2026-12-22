@@ -88,7 +88,7 @@ class _RentalDetailPageState extends State<RentalDetailPage> {
                 const SizedBox(height: 16),
                 FilledButton.icon(
                     icon: const Icon(Icons.credit_card_outlined),
-                    label: const Text('Test ödeme ve işlem geçmişi'),
+                    label: const Text('Ödeme ve işlem geçmişi'),
                     onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(

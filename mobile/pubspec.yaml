@@ -1,7 +1,7 @@
 name: sharespace_mobile
 description: ShareSpace mobile client.
 publish_to: none
-version: 0.2.7+9
+version: 0.2.8+10
 
 environment:
   sdk: ^3.5.0

@@ -42,71 +42,90 @@ void main() {
   });
 
   for (final width in [320.0, 800.0]) {
-    testWidgets(
-        'test card form fits width $width with large text and sends no card data',
-        (tester) async {
-      tester.view.physicalSize = Size(width, 1400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      var paid = false;
-      final posted = <Map<String, dynamic>>[];
-      final client = MockClient((request) async {
-        if (request.method == 'POST') {
-          posted.add(jsonDecode(request.body) as Map<String, dynamic>);
-          paid = true;
+    for (final scenario in ['success', 'decline']) {
+      testWidgets(
+          'manual card $scenario fits width $width with large text and sends no card data',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        var paid = false;
+        final posted = <Map<String, dynamic>>[];
+        final client = MockClient((request) async {
+          if (request.method == 'POST') {
+            posted.add(jsonDecode(request.body) as Map<String, dynamic>);
+            paid = scenario == 'success';
+            return http.Response(
+                jsonEncode({
+                  'id': 'test-payment',
+                  'status': paid ? 'Succeeded' : 'Failed'
+                }),
+                200);
+          }
           return http.Response(
-              jsonEncode({'id': 'test-payment', 'status': 'Succeeded'}), 200);
+              jsonEncode({
+                'title': 'Test eşya',
+                'rentalAmount': 300,
+                'depositAmount': 250,
+                'totalAmount': 550,
+                'canPay': !paid,
+                'canRefund': false,
+                'payments': [],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'});
+        });
+        final session = ApiClient(baseUrl: 'https://example.test/api');
+        await tester.pumpWidget(MaterialApp(
+            builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(1.7)),
+                child: child!),
+            home: TestPaymentPage(
+                reservationId: 'reservation',
+                session: session,
+                api: TestPaymentApi(session: session, client: client))));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ListView), findsOneWidget,
+            reason: tester
+                .widgetList<Text>(find.byType(Text))
+                .map((x) => x.data)
+                .join(' | '));
+        final scroll = find
+            .descendant(
+                of: find.byType(ListView), matching: find.byType(Scrollable))
+            .first;
+        expect(find.text('Ödeme'), findsOneWidget);
+        for (final entry in {
+          'test-card-holder': 'AYŞE YILMAZ',
+          'test-card-number': scenario == 'success'
+              ? '4242 4242 4242 4242'
+              : '4000 0000 0000 0002',
+          'test-card-expiry': '12/30',
+          'test-card-cvv': '123',
+        }.entries) {
+          final field = find.byKey(Key(entry.key));
+          await tester.scrollUntilVisible(field, 180, scrollable: scroll);
+          await tester.enterText(field, entry.value);
         }
-        return http.Response(
-            jsonEncode({
-              'title': 'Test eşya',
-              'rentalAmount': 300,
-              'depositAmount': 250,
-              'totalAmount': 550,
-              'canPay': !paid,
-              'canRefund': false,
-              'payments': [],
-            }),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'});
+        final pay = find.widgetWithText(FilledButton, 'Ödemeyi tamamla');
+        await tester.scrollUntilVisible(pay, 250, scrollable: scroll);
+        await tester.tap(pay);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(posted, hasLength(1));
+        expect(posted.single.keys.toSet(), {'attemptId', 'scenario'});
+        expect(posted.single['scenario'], scenario);
+        expect(jsonEncode(posted), isNot(contains('4242')));
+        expect(jsonEncode(posted), isNot(contains('123')));
+        expect(jsonEncode(posted), isNot(contains('AYŞE')));
+        final result = find.text(
+            scenario == 'success' ? 'Ödeme tamamlandı' : 'Ödeme reddedildi');
+        await tester.scrollUntilVisible(result, -180, scrollable: scroll);
+        expect(result, findsOneWidget);
       });
-      final session = ApiClient(baseUrl: 'https://example.test/api');
-      await tester.pumpWidget(MaterialApp(
-          builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(1.7)),
-              child: child!),
-          home: TestPaymentPage(
-              reservationId: 'reservation',
-              session: session,
-              api: TestPaymentApi(session: session, client: client))));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.byType(ListView), findsOneWidget,
-          reason: tester
-              .widgetList<Text>(find.byType(Text))
-              .map((x) => x.data)
-              .join(' | '));
-      final scroll = find
-          .descendant(
-              of: find.byType(ListView), matching: find.byType(Scrollable))
-          .first;
-      await tester.scrollUntilVisible(
-          find.text('Başarılı test kartını doldur'), 250,
-          scrollable: scroll);
-      await tester.tap(find.text('Başarılı test kartını doldur'));
-      await tester.pumpAndSettle();
-      final pay = find.widgetWithText(FilledButton, 'Test ödemesini tamamla');
-      await tester.scrollUntilVisible(pay, 250, scrollable: scroll);
-      await tester.tap(pay);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(posted, hasLength(1));
-      expect(posted.single.keys.toSet(), {'attemptId', 'scenario'});
-      expect(posted.single['scenario'], 'success');
-      expect(jsonEncode(posted), isNot(contains('4242')));
-      expect(jsonEncode(posted), isNot(contains('123')));
-    });
+    }
   }
 }

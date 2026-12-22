@@ -1,4 +1,5 @@
 import 'notification_preferences_page.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'community_api.dart';
 import 'community_chat.dart';
@@ -13,7 +14,7 @@ class NotificationsPage extends StatelessWidget {
       BuildContext context, Json row, VoidCallback refresh) async {
     await communityAction(context, () async {
       if (row['readAt'] == null) {
-        await api.request('notifications/${row['id']}/read', method: 'PUT');
+        unawaited(api.markNotificationRead(row['id'] as String));
       }
       if (!context.mounted) return;
       final rental = row['reservationId'] as String?;
@@ -25,9 +26,8 @@ class NotificationsPage extends StatelessWidget {
                 builder: (_) =>
                     RentalDetailPage(id: rental, session: api.session)));
       } else if (conversation != null) {
-        final me = await api.object('me');
-        final rows = await api.list('conversations');
-        final match = rows.where((x) => x['id'] == conversation).firstOrNull;
+        final userId = await api.session.accountId() ??
+            (await api.object('me'))['id'] as String;
         if (!context.mounted) return;
         await Navigator.push(
             context,
@@ -35,17 +35,12 @@ class NotificationsPage extends StatelessWidget {
                 builder: (_) => CommunityChat(
                     api: api,
                     id: conversation,
-                    name: match?['peerName'] as String? ?? 'Sohbet',
-                    userId: me['id'] as String,
+                    name: row['peerName'] as String? ?? 'Sohbet',
+                    userId: userId,
                     focusMessageId: row['messageId'] as String?)));
       } else if (row['kind'] == 'message') {
-        final me = await api.object('me');
-        if (!context.mounted) return;
-        await Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) =>
-                    ConversationPage(api: api, userId: me['id'] as String)));
+        await Navigator.push(context,
+            MaterialPageRoute(builder: (_) => ConversationEntryPage(api: api)));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Bu eski bildirim için bağlantı bulunmuyor.')));

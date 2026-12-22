@@ -21,8 +21,76 @@ class CommunityApi {
   final ApiClient _session;
   ApiClient get session => _session;
   final http.Client _client;
+  final _pendingReads = <String, ({Json? body, String? userId})>{};
+  Timer? _readRetry;
+  bool _flushingReads = false;
+  bool _closed = false;
   Future<Map<String, String>> _headers() => _session.authorizationHeaders();
-  void close() => _client.close();
+  void close() {
+    _closed = true;
+    _readRetry?.cancel();
+    _pendingReads.clear();
+    _client.close();
+  }
+
+  Future<void> markConversationRead(String conversationId, String messageId,
+      {required String userId}) async {
+    if (_closed) return;
+    _pendingReads['conversations/$conversationId/read'] =
+        (body: {'lastMessageId': messageId}, userId: userId);
+    await _flushReads();
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    final account =
+        (await SharedPreferences.getInstance()).getString('account_id');
+    if (_closed) return;
+    _pendingReads['notifications/$notificationId/read'] =
+        (body: null, userId: account);
+    await _flushReads();
+  }
+
+  Future<void> _flushReads() async {
+    if (_closed || _flushingReads) return;
+    _flushingReads = true;
+    _readRetry?.cancel();
+    try {
+      for (final entry in _pendingReads.entries.toList()) {
+        if (_closed) return;
+        final conversation = entry.key;
+        final cursor = entry.value;
+        try {
+          final account =
+              (await SharedPreferences.getInstance()).getString('account_id');
+          if (_closed) return;
+          if (account != null &&
+              cursor.userId != null &&
+              account != cursor.userId) {
+            _pendingReads.remove(conversation);
+            continue;
+          }
+          await request(conversation, method: 'PUT', body: cursor.body);
+          if (_pendingReads[conversation] == cursor) {
+            _pendingReads.remove(conversation);
+          }
+        } catch (error) {
+          if (_closed) return;
+          if (error is CommunityException &&
+              [400, 401, 403, 404].contains(error.statusCode)) {
+            if (_pendingReads[conversation] == cursor) {
+              _pendingReads.remove(conversation);
+            }
+            continue;
+          }
+        }
+      }
+    } finally {
+      _flushingReads = false;
+    }
+    if (!_closed && _pendingReads.isNotEmpty) {
+      _readRetry = Timer(const Duration(seconds: 2), _flushReads);
+    }
+  }
 
   Future<dynamic> request(String path,
       {String method = 'GET', Json? body}) async {
@@ -57,7 +125,7 @@ class CommunityApi {
         409 => 'Bu işlem daha önce yapılmış olabilir.',
         _ => 'Sunucu isteği tamamlayamadı.',
       };
-      throw CommunityException(message);
+      throw CommunityException(message, statusCode: response.statusCode);
     } on TimeoutException {
       throw const CommunityException('Sunucu zamanında yanıt vermedi.');
     } on http.ClientException {
@@ -83,8 +151,9 @@ class CommunityApi {
 }
 
 class CommunityException implements Exception {
-  const CommunityException(this.message);
+  const CommunityException(this.message, {this.statusCode});
   final String message;
+  final int? statusCode;
 
   @override
   String toString() => message;

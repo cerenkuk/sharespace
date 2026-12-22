@@ -10,6 +10,7 @@ import 'package:sharespace_mobile/community/community_chat.dart';
 import 'package:sharespace_mobile/community/notification_page.dart';
 import 'package:sharespace_mobile/item_api.dart';
 import 'package:sharespace_mobile/screens/home_screen.dart';
+import 'package:sharespace_mobile/rental_detail_page.dart';
 import 'phone_revision_test.dart' as fixtures;
 
 class ReadRetryApi extends CommunityApi {
@@ -19,6 +20,45 @@ class ReadRetryApi extends CommunityApi {
 }
 
 void main() {
+  for (final message in [false, true]) {
+    testWidgets(
+        'notification opens ${message ? 'the conversation' : 'the rental'} even when read acknowledgement fails',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(
+          {'token': 'test', 'account_id': 'me'});
+      final api = ReadRetryApi(MockClient((r) async {
+        if (r.method == 'PUT') return http.Response('', 503);
+        if (r.url.path.endsWith('/notifications')) {
+          return fixtures.reply([
+            {
+              'id': 'notice',
+              'title': 'İşlem bildirimi',
+              'kind': message ? 'message' : 'returnVerified',
+              'createdAt': '2026-12-22T12:00:00Z',
+              'readAt': null,
+              if (message) 'conversationId': 'selected-chat',
+              if (!message) 'reservationId': 'selected-rental'
+            }
+          ]);
+        }
+        return fixtures.reply([]);
+      }));
+      await tester.pumpWidget(MaterialApp(home: NotificationsPage(api: api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('İşlem bildirimi'));
+      await tester.pumpAndSettle();
+      if (message) {
+        expect(tester.widget<CommunityChat>(find.byType(CommunityChat)).id,
+            'selected-chat');
+      } else {
+        expect(
+            tester.widget<RentalDetailPage>(find.byType(RentalDetailPage)).id,
+            'selected-rental');
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      api.close();
+    });
+  }
   for (final notifications in [false, true]) {
     testWidgets(
         'read acknowledgement refreshes ${notifications ? 'notification' : 'conversation'} list without reopening',
@@ -73,6 +113,35 @@ void main() {
     });
   }
   setUp(() => SharedPreferences.setMockInitialValues({'token': 'test'}));
+  testWidgets('read acknowledgement retries after leaving the chat page',
+      (tester) async {
+    var writes = 0;
+    final api = ReadRetryApi(MockClient((r) async {
+      if (r.method == 'PUT') {
+        return http.Response('', ++writes == 1 ? 503 : 204);
+      }
+      return fixtures.reply([
+        {
+          'id': 'latest',
+          'senderId': 'peer',
+          'body': 'Merhaba',
+          'createdAt': '2026-12-22T12:00:00Z'
+        }
+      ]);
+    }));
+    await tester.pumpWidget(MaterialApp(
+        home:
+            CommunityChat(api: api, id: 'chat', name: 'Sevgi', userId: 'me')));
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: Text('Sohbet listesi'))));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(writes, 2);
+    api.close();
+  });
   testWidgets('visible chat retries a failed read acknowledgement',
       (tester) async {
     var writes = 0;

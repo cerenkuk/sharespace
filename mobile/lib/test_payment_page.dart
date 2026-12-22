@@ -7,9 +7,9 @@ import 'services/api_client.dart';
 import 'community/community_pages.dart' show communityDate;
 
 String testPaymentStatus(String status) => switch (status) {
-      'Succeeded' => 'Test ödeme başarılı',
-      'Refunded' => 'Test iade tamamlandı',
-      _ => 'Test ödeme reddedildi',
+      'Succeeded' => 'Ödeme tamamlandı',
+      'Refunded' => 'İade tamamlandı',
+      _ => 'Ödeme reddedildi',
     };
 
 class TestPaymentApi {
@@ -105,7 +105,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
     final scenario = testCardScenario(_number.text, _expiry.text, _cvv.text);
     if (scenario == null || _holder.text.trim().isEmpty) {
       setState(() => _error =
-          'Yalnızca aşağıdaki örnek test kartlarını, 12/30 tarihini ve 123 test CVV kodunu kullan.');
+          'Aşağıdaki örnek kartlardan birini, 12/30 tarihini ve 123 CVV kodunu kullan.');
       return;
     }
     FocusScope.of(context).unfocus();
@@ -155,8 +155,8 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() =>
-            _error = 'Test iade tamamlanamadı. Yenileyip tekrar kontrol et.');
+        setState(
+            () => _error = 'İade tamamlanamadı. Yenileyip tekrar kontrol et.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -178,7 +178,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Test ödeme'), actions: [
+      appBar: AppBar(title: const Text('Ödeme'), actions: [
         IconButton(
             tooltip: 'Ödeme kayıtlarını yenile',
             onPressed: _busy ? null : _refresh,
@@ -237,24 +237,11 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                                 ?.copyWith(
                                                     color: Colors.white)),
                                         const SizedBox(height: 6),
-                                        const Text('TEST İŞLEMİ · TRY',
+                                        const Text('TRY',
                                             style:
                                                 TextStyle(color: Colors.white)),
                                       ])),
                               const SizedBox(height: 16),
-                              const Card(
-                                  child: Padding(
-                                      padding: EdgeInsets.all(16),
-                                      child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Icon(Icons.science_outlined),
-                                            SizedBox(width: 12),
-                                            Expanded(
-                                                child: Text(
-                                                    'Test ödeme: Gerçek tahsilat yapılmaz. Yalnızca örnek kart bilgilerini kullan.')),
-                                          ]))),
                               Card(
                                   child: Padding(
                                       padding: const EdgeInsets.all(20),
@@ -264,7 +251,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                         _line('Depozito',
                                             _money(data['depositAmount'])),
                                         const Divider(height: 24),
-                                        _line('Test toplamı',
+                                        _line('Toplam',
                                             _money(data['totalAmount'])),
                                       ]))),
                               AnimatedSwitcher(
@@ -291,12 +278,10 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                                 Text(testPaymentStatus(
                                                     _result!['status']
                                                         as String)),
-                                                const Text(
-                                                    'Bu bir simülasyondur; para hareketi oluşmadı.'),
                                               ])))),
                               if (data['canPay'] == true) ...[
                                 const SizedBox(height: 16),
-                                Text('Test kartı',
+                                Text('Kart bilgileri',
                                     style:
                                         Theme.of(context).textTheme.titleLarge),
                                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -304,13 +289,12 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                       onPressed:
                                           _busy ? null : () => _fill(false),
                                       icon: const Icon(Icons.auto_fix_high),
-                                      label: const Text(
-                                          'Başarılı test kartını doldur')),
+                                      label: const Text('Örnek kartı doldur')),
                                   TextButton(
                                       onPressed:
                                           _busy ? null : () => _fill(true),
                                       child:
-                                          const Text('Reddedilen test kartı')),
+                                          const Text('Reddedilen kart örneği')),
                                 ]),
                                 const SizedBox(height: 12),
                                 TextField(
@@ -319,8 +303,8 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                     enabled: !_busy,
                                     maxLength: 60,
                                     decoration: const InputDecoration(
-                                        labelText: 'Test kartındaki ad',
-                                        helperText: 'Örnek: TEST KULLANICI')),
+                                        labelText: 'Kart üzerindeki ad',
+                                        helperText: 'Örnek: AD SOYAD')),
                                 const SizedBox(height: 12),
                                 TextField(
                                     key: const Key('test-card-number'),
@@ -335,7 +319,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                     ],
                                     maxLength: 19,
                                     decoration: const InputDecoration(
-                                        labelText: 'Test kart numarası',
+                                        labelText: 'Kart numarası',
                                         helperText:
                                             '4242 4242 4242 4242 · Başarılı\n4000 0000 0000 0002 · Reddedilen',
                                         helperMaxLines: 4)),
@@ -349,7 +333,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                         keyboardType: TextInputType.datetime,
                                         maxLength: 5,
                                         decoration: const InputDecoration(
-                                            labelText: 'Test son kullanım',
+                                            labelText: 'Son kullanma tarihi',
                                             helperText: '12/30',
                                             helperMaxLines: 2)),
                                     TextField(
@@ -360,7 +344,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                         obscureText: true,
                                         maxLength: 3,
                                         decoration: const InputDecoration(
-                                            labelText: 'Test CVV',
+                                            labelText: 'CVV',
                                             helperText: '123')),
                                   ];
                                   return constraints.maxWidth < 380 ||
@@ -384,17 +368,18 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                 const SizedBox(height: 16),
                                 FilledButton.icon(
                                     onPressed: _busy ? null : _pay,
-                                    icon: const Icon(Icons.science_outlined),
+                                    icon:
+                                        const Icon(Icons.credit_card_outlined),
                                     label: Text(
                                         _busy
-                                            ? 'Test işleniyor…'
-                                            : 'Test ödemesini tamamla',
+                                            ? 'İşleniyor…'
+                                            : 'Ödemeyi tamamla',
                                         textAlign: TextAlign.center)),
                               ] else if (rows.isEmpty)
                                 const Padding(
                                     padding: EdgeInsets.all(16),
                                     child: Text(
-                                        'Test ödeme, ilan sahibi kiralamayı onayladıktan sonra kiracı tarafından yapılabilir.')),
+                                        'Ödeme, ilan sahibi kiralamayı onayladıktan sonra kiracı tarafından yapılabilir.')),
                               if (_error != null)
                                 Padding(
                                     padding: const EdgeInsets.all(12),
@@ -404,13 +389,13 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                                 .colorScheme
                                                 .error))),
                               const SizedBox(height: 20),
-                              Text('Test işlem geçmişi',
+                              Text('İşlem geçmişi',
                                   style:
                                       Theme.of(context).textTheme.titleLarge),
                               if (rows.isEmpty)
                                 const Padding(
                                     padding: EdgeInsets.all(12),
-                                    child: Text('Henüz test ödeme kaydı yok.')),
+                                    child: Text('Henüz ödeme kaydı yok.')),
                               for (final row in rows)
                                 Card(
                                     child: Padding(
@@ -425,7 +410,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                               Text(communityDate(context,
                                                   row['createdAtUtc'])),
                                               SelectableText(
-                                                  'Test işlem no: ${row['id']}',
+                                                  'İşlem no: ${row['id']}',
                                                   style: Theme.of(context)
                                                       .textTheme
                                                       .bodySmall),
@@ -440,7 +425,7 @@ class _TestPaymentPageState extends State<TestPaymentPage> {
                                                     icon:
                                                         const Icon(Icons.undo),
                                                     label: const Text(
-                                                        'Tam test iadesi oluştur')),
+                                                        'İade oluştur')),
                                             ]))),
                             ])));
               })));

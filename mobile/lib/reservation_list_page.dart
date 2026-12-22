@@ -83,7 +83,7 @@ class _ReservationListPageState extends State<ReservationListPage> {
                       _payment(item);
                     },
                     icon: const Icon(Icons.credit_card_outlined),
-                    label: const Text('Test ödemeyi aç')),
+                    label: const Text('Ödemeyi aç')),
                 TextButton(
                     onPressed: () => Navigator.pop(context, false),
                     child: const Text('Kapat')),
@@ -170,10 +170,10 @@ class _ReservationListPageState extends State<ReservationListPage> {
                               color: shareInk)),
                       const SizedBox(height: 6),
                       const Text(
-                          'Onay → Test ödeme → Teslim QR → Kullanım → İade QR'),
+                          'Onay → Ödeme → Teslim QR → Kullanım → İade QR'),
                       const SizedBox(height: 6),
                       const Text(
-                          'Test ödeme gerçek para çekmez. Önce ilan sahibinin onayını bekle.'),
+                          'Ödeme için önce ilan sahibinin onayını bekle.'),
                       const SizedBox(height: 16),
                       Wrap(spacing: 8, children: [
                         ChoiceChip(
@@ -247,10 +247,10 @@ class _ReservationListPageState extends State<ReservationListPage> {
                                                 Icons.credit_card_outlined),
                                             label: Text(item['isRenter'] ==
                                                     false
-                                                ? 'Test ödeme kayıtları'
+                                                ? 'Ödeme kayıtları'
                                                 : item['status'] == 'Approved'
-                                                    ? 'Test ödemeyi aç'
-                                                    : 'Test ödeme ve işlem geçmişi')),
+                                                    ? 'Ödemeyi aç'
+                                                    : 'Ödeme ve işlem geçmişi')),
                                         if (item['status'] == 'Pending')
                                           const Padding(
                                               padding: EdgeInsets.only(top: 8),
