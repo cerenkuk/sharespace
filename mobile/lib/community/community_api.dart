@@ -11,6 +11,8 @@ import 'package:http/http.dart' as http;
 typedef Json = Map<String, dynamic>;
 
 class CommunityApi {
+  static final _readUpdates = StreamController<String>.broadcast();
+  static Stream<String> get readChanges => _readUpdates.stream;
   CommunityApi({ApiClient? session, String? baseUrl, http.Client? client})
       : _session = session ?? ApiClient(),
         _client = client ?? http.Client(),
@@ -37,6 +39,12 @@ class CommunityApi {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 90));
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          method == 'PUT' &&
+          path.endsWith('/read')) {
+        _readUpdates.add(baseUrl);
+      }
       if (response.statusCode == 204) return null;
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return jsonDecode(response.body);

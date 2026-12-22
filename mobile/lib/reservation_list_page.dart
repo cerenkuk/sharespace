@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'reservation_api.dart';
 import 'rental_evidence_page.dart';
 import 'share_ui.dart';
+import 'services/api_client.dart';
+import 'test_payment_page.dart';
 
 class ReservationListPage extends StatefulWidget {
-  const ReservationListPage({this.api, super.key});
+  const ReservationListPage({this.api, this.session, super.key});
   final ReservationApi? api;
+  final ApiClient? session;
 
   @override
   State<ReservationListPage> createState() => _ReservationListPageState();
@@ -41,6 +44,15 @@ class _ReservationListPageState extends State<ReservationListPage> {
 
   String _status(String status) => rentalStatusLabel(status);
 
+  Future<void> _payment(Map<String, dynamic> item) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => TestPaymentPage(
+            reservationId: item['id'] as String,
+            session:
+                widget.session ?? ApiClient(baseUrl: '${_api.baseUrl}/api'))));
+    if (mounted) await _refresh();
+  }
+
   Future<void> _detail(Map<String, dynamic> item) async {
     try {
       item = await _api.getReservation(item['id'] as String);
@@ -65,6 +77,13 @@ class _ReservationListPageState extends State<ReservationListPage> {
                   '${item['agreedDepositAmount'] is num ? 'Depozito: ${(item['agreedDepositAmount'] as num).toStringAsFixed(2)} ₺\n' : ''}'
                   '\nRezervasyon no: ${item['id']}'),
               actions: [
+                TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context, false);
+                      _payment(item);
+                    },
+                    icon: const Icon(Icons.credit_card_outlined),
+                    label: const Text('Test ödemeyi aç')),
                 TextButton(
                     onPressed: () => Navigator.pop(context, false),
                     child: const Text('Kapat')),
@@ -151,7 +170,10 @@ class _ReservationListPageState extends State<ReservationListPage> {
                               color: shareInk)),
                       const SizedBox(height: 6),
                       const Text(
-                          'Fotoğrafları kaydet, teslim ve iadeyi takip et.'),
+                          'Onay → Test ödeme → Teslim QR → Kullanım → İade QR'),
+                      const SizedBox(height: 6),
+                      const Text(
+                          'Test ödeme gerçek para çekmez. Önce ilan sahibinin onayını bekle.'),
                       const SizedBox(height: 16),
                       Wrap(spacing: 8, children: [
                         ChoiceChip(
@@ -216,6 +238,24 @@ class _ReservationListPageState extends State<ReservationListPage> {
                                             '${friendlyDate(item['startDate'])} → ${friendlyDate(item['endDate'])}',
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.w600)),
+                                        const SizedBox(height: 12),
+                                        FilledButton.icon(
+                                            key: ValueKey(
+                                                'rental-payment-${item['id']}'),
+                                            onPressed: () => _payment(item),
+                                            icon: const Icon(
+                                                Icons.credit_card_outlined),
+                                            label: Text(item['isRenter'] ==
+                                                    false
+                                                ? 'Test ödeme kayıtları'
+                                                : item['status'] == 'Approved'
+                                                    ? 'Test ödemeyi aç'
+                                                    : 'Test ödeme ve işlem geçmişi')),
+                                        if (item['status'] == 'Pending')
+                                          const Padding(
+                                              padding: EdgeInsets.only(top: 8),
+                                              child: Text(
+                                                  'Ödeme, ilan sahibi talebi onayladığında açılır.')),
                                         if (['Approved', 'Active', 'Completed']
                                             .contains(item['status'])) ...[
                                           const SizedBox(height: 18),

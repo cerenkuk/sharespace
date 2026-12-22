@@ -50,11 +50,16 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
   });
   late Future<List<ItemSummaryModel>> _discover;
   Timer? _badgeTimer;
+  StreamSubscription<String>? _readSubscription;
   int _unread = 0;
   int _messages = 0;
   bool _badgesLoading = false;
+  bool _badgesPending = false;
   Future<void> _refreshBadges() async {
-    if (_badgesLoading) return;
+    if (_badgesLoading) {
+      _badgesPending = true;
+      return;
+    }
     _badgesLoading = true;
     try {
       final result = await _pushApi.object('notifications/unread');
@@ -67,6 +72,10 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {
     } finally {
       _badgesLoading = false;
+      if (_badgesPending && mounted) {
+        _badgesPending = false;
+        unawaited(_refreshBadges());
+      }
     }
   }
 
@@ -114,6 +123,11 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _readSubscription = CommunityApi.readChanges.listen((baseUrl) {
+      if (baseUrl == _pushApi.baseUrl && mounted) {
+        unawaited(_refreshBadges());
+      }
+    });
     _discover = items.searchItems();
     unawaited(_refreshBadges());
     _badgeTimer =
@@ -126,6 +140,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _badgeTimer?.cancel();
+    unawaited(_readSubscription?.cancel());
     _search.dispose();
     unawaited(_push.close());
     if (widget.communityApi == null) _pushApi.close();
@@ -150,6 +165,8 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> open(Widget page) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (!mounted) return;
+    unawaited(_refreshBadges());
     await load();
     await _refreshBadges();
     if (mounted) setState(() => _discover = items.searchItems());
@@ -284,6 +301,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
                 Icons.receipt_long_outlined,
                 'Kiralamalarım',
                 () => open(ReservationListPage(
+                    session: widget.api,
                     api: ReservationApi(
                         baseUrl: widget.api.serverBaseUrl,
                         session: widget.api)))),

@@ -583,9 +583,11 @@ class CommunityDataPage<T> extends StatefulWidget {
       required this.load,
       required this.content,
       this.embedded = false,
+      this.refreshEvents,
       super.key});
   final String title;
   final bool embedded;
+  final Stream<Object?>? refreshEvents;
   final Future<T> Function() load;
   final List<Widget> Function(BuildContext, T, VoidCallback) content;
 
@@ -595,6 +597,19 @@ class CommunityDataPage<T> extends StatefulWidget {
 
 class _CommunityDataPageState<T> extends State<CommunityDataPage<T>> {
   late Future<T> _data = widget.load();
+  StreamSubscription<Object?>? _updates;
+
+  @override
+  void initState() {
+    super.initState();
+    _updates = widget.refreshEvents?.listen((_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_updates?.cancel());
+    super.dispose();
+  }
 
   Future<void> _refresh() async {
     if (!mounted) return;

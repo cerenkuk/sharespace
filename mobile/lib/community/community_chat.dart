@@ -154,6 +154,8 @@ class _ConversationPageState extends State<ConversationPage> {
   @override
   Widget build(BuildContext context) => CommunityDataPage<List<Json>>(
         title: 'Sohbetler',
+        refreshEvents:
+            CommunityApi.readChanges.where((url) => url == widget.api.baseUrl),
         load: () => widget.api.list('conversations'),
         content: (context, rows, refresh) {
           final visible = rows
@@ -257,12 +259,36 @@ class _CommunityChatState extends State<CommunityChat> {
   final _text = TextEditingController();
   final _focusKey = GlobalKey();
   bool _focused = false;
+  String? _pendingRead;
+  bool _reading = false;
+  Timer? _readRetry;
   Future<void> _markRead(String id) async {
-    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    _pendingRead = id;
+    await _flushRead();
+  }
+
+  Future<void> _flushRead() async {
+    if (!mounted || _pendingRead == null || _reading) return;
+    _readRetry?.cancel();
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      _readRetry = Timer(const Duration(seconds: 2), _flushRead);
+      return;
+    }
+    _reading = true;
+    final id = _pendingRead!;
     try {
       await widget.api.request('conversations/${widget.id}/read',
           method: 'PUT', body: {'lastMessageId': id});
-    } catch (_) {}
+      if (_pendingRead == id) _pendingRead = null;
+    } catch (_) {
+      // Keep the cursor until the server acknowledges the read.
+      if (mounted) _readRetry = Timer(const Duration(seconds: 2), _flushRead);
+    } finally {
+      _reading = false;
+    }
+    if (mounted && _pendingRead != null && _readRetry?.isActive != true) {
+      unawaited(_flushRead());
+    }
   }
 
   final _messages = <String, Json>{};
@@ -459,6 +485,7 @@ class _CommunityChatState extends State<CommunityChat> {
   @override
   void dispose() {
     _retry?.cancel();
+    _readRetry?.cancel();
     _socket?.close();
     _text.dispose();
     super.dispose();

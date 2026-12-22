@@ -57,6 +57,8 @@ class NotificationsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CommunityDataPage<List<Json>>(
         title: 'Bildirimler',
+        refreshEvents:
+            CommunityApi.readChanges.where((url) => url == api.baseUrl),
         load: () => api.list('notifications'),
         content: (context, rows, refresh) => [
           OutlinedButton.icon(
