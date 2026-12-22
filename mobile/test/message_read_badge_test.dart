@@ -29,7 +29,7 @@ void main() {
           read = true;
           return http.Response('', 204);
         }
-        if (notifications)
+        if (notifications) {
           return fixtures.reply([
             {
               'id': 'notice',
@@ -39,6 +39,7 @@ void main() {
               'readAt': read ? '2026-12-22T12:01:00Z' : null
             }
           ]);
+        }
         return fixtures.reply([
           {
             'id': 'chat',
