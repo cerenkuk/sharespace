@@ -385,6 +385,18 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
                           color: Color(0xff7954bd), size: 21),
                     ]))),
             const SizedBox(height: 16),
+            PressableCard(
+                color: const Color(0xffe1eaff),
+                onTap: () =>
+                    open(ItemExplorePage(api: items, initialMap: true)),
+                child: const ListTile(
+                    leading:
+                        Icon(Icons.near_me_outlined, color: Color(0xff496acb)),
+                    title: Text('Yakınımdaki ilanlar'),
+                    subtitle:
+                        Text('Haritada keşfet · Yalnızca yaklaşık bölgeler'),
+                    trailing: Icon(Icons.chevron_right))),
+            const SizedBox(height: 14),
             TextField(
                 controller: _search,
                 onChanged: (value) => setState(() => _keyword = value),

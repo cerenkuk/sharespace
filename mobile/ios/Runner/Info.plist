@@ -70,5 +70,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Yakınındaki ilanları bulmak için isteğinle yaklaşık konum kullanılır. Tam adres paylaşılmaz.</string>
 </dict>
 </plist>

@@ -1,3 +1,6 @@
+import 'nearby_items_map.dart';
+import 'location_picker_page.dart';
+import 'services/approximate_location.dart';
 import 'package:flutter/material.dart';
 import 'item_api.dart';
 import 'item_detail_page.dart';
@@ -7,9 +10,15 @@ class ItemExplorePage extends StatefulWidget {
       {this.api,
       this.initialKeyword = '',
       this.openFilters = false,
+      this.initialMap = false,
+      this.locationService,
+      this.renderMapTiles = true,
       super.key});
   final String initialKeyword;
   final bool openFilters;
+  final bool initialMap;
+  final ApproximateLocationService? locationService;
+  final bool renderMapTiles;
   final ItemApi? api;
 
   @override
@@ -31,6 +40,63 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
   double? _maxPrice;
   DateTimeRange? _dateRange;
   String _sortBy = '';
+  late bool _mapMode = widget.initialMap;
+  ApproximatePoint? _origin;
+  double _radiusKm = 10;
+  bool _locating = false;
+  String? _locationError;
+  int _queryVersion = 0;
+
+  Future<List<ItemSummaryModel>> _query() => _origin == null
+      ? _api.searchItems(
+          keyword: _searchCtrl.text,
+          categoryId: _selectedCategoryId,
+          city: _cityFilter,
+          minPrice: _minPrice,
+          maxPrice: _maxPrice,
+          startDate: _dateRange?.start,
+          endDate: _dateRange?.end,
+          sortBy: _sortBy)
+      : _api.nearbyItems(
+          point: _origin!,
+          radiusKm: _radiusKm,
+          keyword: _searchCtrl.text,
+          categoryId: _selectedCategoryId,
+          city: _cityFilter,
+          minPrice: _minPrice,
+          maxPrice: _maxPrice,
+          startDate: _dateRange?.start,
+          endDate: _dateRange?.end,
+          sortBy: _sortBy);
+
+  Future<void> _locate() async {
+    setState(() {
+      _locating = true;
+      _locationError = null;
+    });
+    try {
+      final point = await requestApproximateLocation(
+          context, widget.locationService ?? ApproximateLocationService());
+      if (!mounted || point == null) return;
+      setState(() => _origin = point);
+      await _applySearch();
+    } catch (e) {
+      if (mounted) {
+        setState(() =>
+            _locationError = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _openItem(ItemSummaryModel item) async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => ItemDetailPage(itemId: item.id, api: _api)));
+    if (mounted) await _applySearch();
+  }
 
   @override
   void initState() {
@@ -45,29 +111,22 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
   }
 
   Future<void> _loadInitial() async {
+    final version = ++_queryVersion;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final cats = await _api.getCategories();
-      final list = await _api.searchItems(
-          keyword: _searchCtrl.text,
-          categoryId: _selectedCategoryId,
-          city: _cityFilter,
-          minPrice: _minPrice,
-          maxPrice: _maxPrice,
-          startDate: _dateRange?.start,
-          endDate: _dateRange?.end,
-          sortBy: _sortBy);
-      if (!mounted) return;
+      final list = await _query();
+      if (!mounted || version != _queryVersion) return;
       setState(() {
         _categories = cats;
         _items = list;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || version != _queryVersion) return;
       setState(() {
         _error =
             'İlanlar yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.';
@@ -77,28 +136,20 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
   }
 
   Future<void> _applySearch() async {
+    final version = ++_queryVersion;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final list = await _api.searchItems(
-        keyword: _searchCtrl.text,
-        categoryId: _selectedCategoryId,
-        minPrice: _minPrice,
-        maxPrice: _maxPrice,
-        city: _cityFilter,
-        startDate: _dateRange?.start,
-        endDate: _dateRange?.end,
-        sortBy: _sortBy,
-      );
-      if (!mounted) return;
+      final list = await _query();
+      if (!mounted || version != _queryVersion) return;
       setState(() {
         _items = list;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || version != _queryVersion) return;
       setState(() {
         _error = 'Arama sırasında hata oluştu.';
         _loading = false;
@@ -340,6 +391,62 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
               ],
             ),
           ),
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                              value: false,
+                              icon: Icon(Icons.view_list_outlined),
+                              label: Text('Liste')),
+                          ButtonSegment(
+                              value: true,
+                              icon: Icon(Icons.map_outlined),
+                              label: Text('Harita'))
+                        ],
+                        selected: {
+                          _mapMode
+                        },
+                        onSelectionChanged: (value) =>
+                            setState(() => _mapMode = value.single)),
+                    OutlinedButton.icon(
+                        onPressed: _locating ? null : _locate,
+                        icon: const Icon(Icons.near_me_outlined),
+                        label: Text(_locating
+                            ? 'Konum alınıyor…'
+                            : 'Yakınımdaki ilanlar')),
+                    if (_origin != null) ...[
+                      DropdownButton<double>(
+                          value: _radiusKm,
+                          items: [5.0, 10.0, 25.0, 50.0]
+                              .map((r) => DropdownMenuItem(
+                                  value: r, child: Text('${r.toInt()} km')))
+                              .toList(),
+                          onChanged: (r) {
+                            if (r != null) {
+                              setState(() => _radiusKm = r);
+                              _applySearch();
+                            }
+                          }),
+                      ActionChip(
+                          label: const Text('Konumu temizle'),
+                          onPressed: () {
+                            setState(() => _origin = null);
+                            _applySearch();
+                          }),
+                    ],
+                  ])),
+          if (_locationError != null)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(_locationError!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error))),
           const SizedBox(height: 8),
           Expanded(
             child: _loading
@@ -360,47 +467,55 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                           ),
                         ),
                       )
-                    : _items.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'Kriterlere uygun ilan bulunamadı.\nYeni ilan ekleyerek başlayabilirsiniz!',
-                              textAlign: TextAlign.center,
-                            ),
-                          )
-                        : LayoutBuilder(
-                            builder: (context, constraints) {
-                              final width = constraints.maxWidth;
-                              final crossAxisCount = width >= 1100
-                                  ? 3
-                                  : width >= 680
-                                      ? 2
-                                      : 1;
-                              if (crossAxisCount == 1) {
-                                return ListView.builder(
-                                  padding: const EdgeInsets.all(16),
-                                  itemCount: _items.length,
-                                  itemBuilder: (ctx, idx) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 14),
-                                    child: _buildItemCard(_items[idx]),
-                                  ),
-                                );
-                              }
-                              return GridView.builder(
-                                padding: const EdgeInsets.all(16),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: crossAxisCount,
-                                  crossAxisSpacing: 16,
-                                  mainAxisSpacing: 16,
-                                  mainAxisExtent:
-                                      (width / crossAxisCount) * 0.75 + 125,
+                    : _mapMode
+                        ? NearbyItemsMap(
+                            items: _items,
+                            imageUrl: _api.resolveImageUrl,
+                            origin: _origin,
+                            onOpen: _openItem,
+                            renderTiles: widget.renderMapTiles)
+                        : _items.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'Kriterlere uygun ilan bulunamadı.\nYeni ilan ekleyerek başlayabilirsiniz!',
+                                  textAlign: TextAlign.center,
                                 ),
-                                itemCount: _items.length,
-                                itemBuilder: (ctx, idx) =>
-                                    _buildItemCard(_items[idx]),
-                              );
-                            },
-                          ),
+                              )
+                            : LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final width = constraints.maxWidth;
+                                  final crossAxisCount = width >= 1100
+                                      ? 3
+                                      : width >= 680
+                                          ? 2
+                                          : 1;
+                                  if (crossAxisCount == 1) {
+                                    return ListView.builder(
+                                      padding: const EdgeInsets.all(16),
+                                      itemCount: _items.length,
+                                      itemBuilder: (ctx, idx) => Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 14),
+                                        child: _buildItemCard(_items[idx]),
+                                      ),
+                                    );
+                                  }
+                                  return GridView.builder(
+                                    padding: const EdgeInsets.all(16),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: crossAxisCount,
+                                      crossAxisSpacing: 16,
+                                      mainAxisSpacing: 16,
+                                      mainAxisExtent:
+                                          (width / crossAxisCount) * 0.75 + 125,
+                                    ),
+                                    itemCount: _items.length,
+                                    itemBuilder: (ctx, idx) =>
+                                        _buildItemCard(_items[idx]),
+                                  );
+                                },
+                              ),
           ),
         ],
       ),
@@ -440,9 +555,16 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 6,
                     children: [
-                      Flexible(
+                      if (item.description.startsWith('[DEMO]'))
+                        const Chip(
+                            label: Text('Örnek ilan'),
+                            visualDensity: VisualDensity.compact),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 200),
                         child: Chip(
                           label: Text(
                             item.categoryName,

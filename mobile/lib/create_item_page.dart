@@ -1,3 +1,5 @@
+import 'location_picker_page.dart';
+import 'services/approximate_location.dart';
 import 'dart:async';
 import 'services/item_draft_store.dart';
 import 'design/responsive_form_row.dart';
@@ -31,6 +33,7 @@ class _CreateItemPageState extends State<CreateItemPage>
       TextEditingController(text: 'Yakutiye');
 
   List<CategoryModel> _categories = [];
+  ApproximatePoint? _location;
   String? _categoryError;
   String? _selectedCategoryId;
   String _condition = 'Çok İyi';
@@ -69,7 +72,9 @@ class _CreateItemPageState extends State<CreateItemPage>
         'categoryId': _selectedCategoryId,
         'condition': _condition,
         'photos': _pickedImages.map((x) => x.path).toList(),
-        'createdItemId': _createdItemId
+        'createdItemId': _createdItemId,
+        'latitude': _location?.latitude,
+        'longitude': _location?.longitude
       };
   Future<void> _restoreDraft() async {
     try {
@@ -101,6 +106,11 @@ class _CreateItemPageState extends State<CreateItemPage>
             ? condition!
             : 'Çok İyi';
         _createdItemId = data['createdItemId'] as String?;
+        if (data['latitude'] is num && data['longitude'] is num) {
+          _location = ApproximatePoint.fromCoordinates(
+              (data['latitude'] as num).toDouble(),
+              (data['longitude'] as num).toDouble());
+        }
         final photos = <XFile>[];
         for (final path in (data['photos'] as List? ?? []).cast<String>()) {
           if (await File(path).exists()) photos.add(XFile(path));
@@ -340,6 +350,9 @@ class _CreateItemPageState extends State<CreateItemPage>
               isActive: true);
       _createdItemId = created.id;
       await _saveDraft();
+      if (_location != null) {
+        await _api.setApproximateLocation(created.id, _location);
+      }
       if (_pickedImages.isNotEmpty && created.imageUrls.isEmpty) {
         await _api.uploadImages(
             created.id, _pickedImages.map((f) => f.path).toList());
@@ -358,6 +371,7 @@ class _CreateItemPageState extends State<CreateItemPage>
         _suggestion = null;
         _submitting = false;
         _createdItemId = null;
+        _location = null;
         _draftMessage = null;
         _restoringDraft = false;
       });
@@ -570,6 +584,14 @@ class _CreateItemPageState extends State<CreateItemPage>
                         ),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    LocationField(
+                        value: _location,
+                        enabled: !_submitting,
+                        onChanged: (value) {
+                          setState(() => _location = value);
+                          _draftChanged();
+                        }),
                     const SizedBox(height: 14),
                     OutlinedButton.icon(
                       onPressed: _pickImages,

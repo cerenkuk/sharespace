@@ -57,9 +57,13 @@ void main() {
         theme: spaceTheme(),
         home: HomeScreen(api: DesignSession(), itemApi: api, onLogout: () {})));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Tasarım kitabı'), 200,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('Tasarım kitabı'), findsOneWidget);
     expect(find.text('Kamera'), findsOneWidget);
     expect(find.text('Kiralamalarım'), findsNothing);
+    await tester.scrollUntilVisible(find.byType(TextField), -200,
+        scrollable: find.byType(Scrollable).first);
     await tester.enterText(find.byType(TextField), 'Kamera');
     await tester.pumpAndSettle();
     expect(find.text('Tasarım kitabı'), findsNothing);
@@ -75,7 +79,8 @@ void main() {
     expect(find.text('Gelen talepler'), findsOneWidget);
     tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Yapay zekâ asistanı'));
+    await tester.scrollUntilVisible(find.text('Yapay zekâ asistanı'), -200,
+        scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Yapay zekâ asistanı'));
     await tester.pumpAndSettle();
     expect(find.text('AI İhtiyaç Asistanı'), findsOneWidget);

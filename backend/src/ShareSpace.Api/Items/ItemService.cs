@@ -39,8 +39,8 @@ public sealed class ItemService(
             AgeInMonths = req.AgeInMonths,
             City = req.City?.Trim() ?? "Erzurum",
             District = req.District?.Trim() ?? "Merkez",
-            Latitude = req.Latitude,
-            Longitude = req.Longitude,
+            Latitude = ApproximateLocation.Cell(req.Latitude, req.Longitude).Latitude,
+            Longitude = ApproximateLocation.Cell(req.Latitude, req.Longitude).Longitude,
             IsActive = true
         };
 
@@ -66,8 +66,10 @@ public sealed class ItemService(
         item.AgeInMonths = req.AgeInMonths;
         item.City = (req.City ?? "").Trim();
         item.District = (req.District ?? "").Trim();
-        item.Latitude = req.Latitude;
-        item.Longitude = req.Longitude;
+        if (req.Latitude.HasValue && req.Longitude.HasValue)
+        {
+            (item.Latitude, item.Longitude) = ApproximateLocation.Cell(req.Latitude, req.Longitude);
+        }
         item.IsActive = req.IsActive;
         item.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
@@ -134,7 +136,8 @@ public sealed class ItemService(
             item.Id, item.OwnerId, item.CategoryId, item.Category?.Name ?? "Genel",
             item.Title, item.Description, item.DailyPrice, item.DepositAmount,
             item.Condition, item.AgeInMonths, item.City, item.District,
-            item.Latitude, item.Longitude, item.IsActive, item.CreatedAtUtc,
+            ApproximateLocation.Cell(item.Latitude, item.Longitude).Latitude,
+            ApproximateLocation.Cell(item.Latitude, item.Longitude).Longitude, item.IsActive, item.CreatedAtUtc,
             images, unavailable, bookingStatus == "available", bookingStatus);
     }
 
@@ -208,7 +211,9 @@ public sealed class ItemService(
             double? distanceKm = null;
             if (q.Latitude.HasValue && q.Longitude.HasValue && item.Latitude.HasValue && item.Longitude.HasValue)
             {
-                distanceKm = Math.Round(CalculateHaversineKm(q.Latitude.Value, q.Longitude.Value, item.Latitude.Value, item.Longitude.Value), 1);
+                var origin = ApproximateLocation.Cell(q.Latitude, q.Longitude);
+                var destination = ApproximateLocation.Cell(item.Latitude, item.Longitude);
+                distanceKm = Math.Round(CalculateHaversineKm(origin.Latitude!.Value, origin.Longitude!.Value, destination.Latitude!.Value, destination.Longitude!.Value), 1);
                 if (q.RadiusKm.HasValue && distanceKm > q.RadiusKm.Value)
                     continue;
             }
@@ -223,7 +228,8 @@ public sealed class ItemService(
                 item.Id, item.OwnerId, item.CategoryId, item.Category?.Name ?? "Genel",
                 item.Title, item.Description, item.DailyPrice, item.DepositAmount,
                 item.Condition, item.AgeInMonths, item.City, item.District,
-                item.Latitude, item.Longitude, distanceKm,
+                ApproximateLocation.Cell(item.Latitude, item.Longitude).Latitude,
+                ApproximateLocation.Cell(item.Latitude, item.Longitude).Longitude, distanceKm,
                 primaryImg is null ? null : $"/api/items/images/{primaryImg.StorageName}",
                 isAvailable, null, null, item.IsActive));
         }

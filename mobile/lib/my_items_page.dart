@@ -1,3 +1,4 @@
+import 'location_picker_page.dart';
 import 'design/responsive_form_row.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -115,6 +116,8 @@ class _MyItemsPageState extends State<MyItemsPage> {
     String selectedCondition =
         conditions.contains(item.condition) ? item.condition : 'İyi';
     bool isActive = item.isActive;
+    var location = item.mapPoint;
+    var locationChanged = false;
     bool saving = false;
     List<String> pickedPaths = [];
     final existingImageUrl = _api.resolveImageUrl(item.primaryImageUrl);
@@ -327,6 +330,14 @@ class _MyItemsPageState extends State<MyItemsPage> {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  LocationField(
+                      value: location,
+                      enabled: !saving,
+                      onChanged: (value) => setDialogState(() {
+                            location = value;
+                            locationChanged = true;
+                          })),
+                  const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('İlan Yayında (Aktif)'),
@@ -371,6 +382,9 @@ class _MyItemsPageState extends State<MyItemsPage> {
                           district: districtCtrl.text.trim(),
                           isActive: isActive,
                         );
+                        if (locationChanged) {
+                          await _api.setApproximateLocation(item.id, location);
+                        }
                         if (pickedPaths.isNotEmpty) {
                           await _api.uploadImages(item.id, pickedPaths);
                         }

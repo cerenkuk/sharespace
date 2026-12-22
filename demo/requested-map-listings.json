@@ -1,0 +1,8 @@
+[
+  {"key":"map-demo-ceren-erzurum-tent","owner":"Ceren","categorySlug":"kamp-outdoor","title":"Kamp çadırı · Erzurum","city":"Erzurum","district":"Yakutiye","latitude":39.91,"longitude":41.27,"dailyPrice":150,"depositAmount":400,"photo":"tent.jpg"},
+  {"key":"map-demo-ceren-ankara-laptop","owner":"Ceren","categorySlug":"elektronik","title":"Dizüstü bilgisayar · Ankara","city":"Ankara","district":"Çankaya","latitude":39.91,"longitude":32.85,"dailyPrice":250,"depositAmount":700,"photo":"laptop.jpg"},
+  {"key":"map-demo-sevgi-istanbul-camera","owner":"Sevgi","categorySlug":"fotograf-kamera","title":"Fotoğraf makinesi · İstanbul","city":"İstanbul","district":"Kadıköy","latitude":40.99,"longitude":29.03,"dailyPrice":250,"depositAmount":600,"photo":"camera.jpg"},
+  {"key":"map-demo-sevgi-izmir-bicycle","owner":"Sevgi","categorySlug":"spor-hobi","title":"Bisiklet · İzmir","city":"İzmir","district":"Konak","latitude":38.43,"longitude":27.13,"dailyPrice":180,"depositAmount":350,"photo":"bicycle.jpg"},
+  {"key":"map-demo-sevgi-bursa-drill","owner":"Sevgi","categorySlug":"el-aletleri","title":"Akülü matkap · Bursa","city":"Bursa","district":"Nilüfer","latitude":40.21,"longitude":28.99,"dailyPrice":100,"depositAmount":300,"photo":"drill.jpg"},
+  {"key":"map-demo-demo-antalya-chair","owner":"Demo","categorySlug":"ev-etkinlik","title":"Etkinlik sandalyesi · Antalya","city":"Antalya","district":"Muratpaşa","latitude":36.89,"longitude":30.71,"dailyPrice":50,"depositAmount":100,"photo":"chair.jpg"}
+]

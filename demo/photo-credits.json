@@ -16,5 +16,23 @@
     "source": "https://unsplash.com/photos/a-bicycle-parked-on-the-side-of-a-road-DDr4c1uiLcE",
     "download": "https://images.unsplash.com/photo-1633679891353-f9ed7a3918d9?auto=format&fit=crop&fm=jpg&q=80&w=900",
     "license": "https://unsplash.com/license"
+  },
+  {
+    "file": "drill.jpg",
+    "source": "https://unsplash.com/photos/a-person-holding-a-cordless-drill-in-their-hand-XolHGHlwy7Q",
+    "download": "https://images.unsplash.com/photo-1632095710940-ad578e8cbe6b?auto=format&fit=crop&fm=jpg&q=80&w=900",
+    "license": "https://unsplash.com/license"
+  },
+  {
+    "file": "chair.jpg",
+    "source": "https://unsplash.com/photos/white-wooden-armchair-9489sFfgk4c",
+    "download": "https://images.unsplash.com/photo-1505843490538-5133c6c7d0e1?auto=format&fit=crop&fm=jpg&q=80&w=900",
+    "license": "https://unsplash.com/license"
+  },
+  {
+    "file": "laptop.jpg",
+    "source": "https://unsplash.com/photos/macbook-pro-tpuAo8gVs58",
+    "download": "https://images.unsplash.com/photo-1511385348-a52b4a160dc2?auto=format&fit=crop&fm=jpg&q=80&w=900",
+    "license": "https://unsplash.com/license"
   }
 ]

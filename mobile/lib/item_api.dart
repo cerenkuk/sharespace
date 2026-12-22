@@ -1,4 +1,5 @@
 import 'availability.dart';
+import 'services/approximate_location.dart';
 import 'services/api_client.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -44,6 +45,8 @@ class ItemSummaryModel {
     this.isActive = true,
     this.matchReason,
     this.aiExplanation,
+    this.latitude,
+    this.longitude,
   });
 
   final String id;
@@ -64,6 +67,11 @@ class ItemSummaryModel {
   final bool isActive;
   final String? matchReason;
   final String? aiExplanation;
+  final double? latitude;
+  final double? longitude;
+  ApproximatePoint? get mapPoint => latitude == null || longitude == null
+      ? null
+      : ApproximatePoint.fromCoordinates(latitude!, longitude!);
 
   factory ItemSummaryModel.fromJson(Map<String, dynamic> json) =>
       ItemSummaryModel(
@@ -85,6 +93,8 @@ class ItemSummaryModel {
         isActive: json['isActive'] as bool? ?? true,
         matchReason: json['matchReason'] as String?,
         aiExplanation: json['aiExplanation'] as String?,
+        latitude: (json['latitude'] as num?)?.toDouble(),
+        longitude: (json['longitude'] as num?)?.toDouble(),
       );
 }
 
@@ -398,6 +408,61 @@ class ItemApi {
     }
     return ItemDetailModel.fromJson(
         jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> setApproximateLocation(
+      String id, ApproximatePoint? point) async {
+    final safe = point == null
+        ? null
+        : ApproximatePoint.fromCoordinates(point.latitude, point.longitude);
+    final response = await _client
+        .put(Uri.parse('$baseUrl/api/items/$id/location'),
+            headers: await _headers(),
+            body: jsonEncode(
+                {'latitude': safe?.latitude, 'longitude': safe?.longitude}))
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 204) {
+      throw Exception('Yaklaşık bölge kaydedilemedi. Yeniden dene.');
+    }
+  }
+
+  Future<List<ItemSummaryModel>> nearbyItems(
+      {required ApproximatePoint point,
+      double radiusKm = 10,
+      String? keyword,
+      String? categoryId,
+      double? minPrice,
+      double? maxPrice,
+      String? city,
+      DateTime? startDate,
+      DateTime? endDate,
+      String? sortBy}) async {
+    final safe =
+        ApproximatePoint.fromCoordinates(point.latitude, point.longitude);
+    final params = <String, String>{
+      'latitude': '${safe.latitude}',
+      'longitude': '${safe.longitude}',
+      'radiusKm': '$radiusKm',
+      'sortBy': sortBy == null || sortBy.isEmpty ? 'distance' : sortBy,
+      if (keyword != null && keyword.trim().isNotEmpty)
+        'keyword': keyword.trim(),
+      if (categoryId != null && categoryId.isNotEmpty) 'categoryId': categoryId,
+      if (minPrice != null) 'minPrice': '$minPrice',
+      if (maxPrice != null) 'maxPrice': '$maxPrice',
+      if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
+      if (startDate != null)
+        'startDate': startDate.toIso8601String().split('T').first,
+      if (endDate != null) 'endDate': endDate.toIso8601String().split('T').first
+    };
+    final response = await _client
+        .get(Uri.parse('$baseUrl/api/items').replace(queryParameters: params))
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) {
+      throw Exception('Yakındaki ilanlar yüklenemedi.');
+    }
+    return (jsonDecode(response.body) as List)
+        .map((e) => ItemSummaryModel.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<void> deleteItem(String id) async {

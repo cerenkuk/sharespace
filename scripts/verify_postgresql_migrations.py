@@ -186,6 +186,20 @@ try:
     blocked = migrate('orphancheck', expected=False)
     check('Unmapped legacy favorite aborts upgrade without deleting the favorite', blocked.returncode != 0 and sql('orphancheck', 'SELECT count(*) FROM "Favorites";') == '1' and sql('orphancheck', 'SELECT count(*) FROM "__EFMigrationsHistory";') == '5')
 
+    demo_owner = '20000000-0000-0000-0000-000000000003'
+    sql('upgrade', f'''INSERT INTO "Users" ("Id","Email","PasswordHash","CreatedAt") VALUES ('{demo_owner}','demo@example.invalid','migration-fixture',now());''')
+    demo_dir = REPORT.parent / 'requested-demo-import'
+    command(['python', str(ROOT/'scripts/prepare_requested_map_demos.py'), '--ceren-id', OWNER,
+             '--sevgi-id', RENTER, '--demo-id', demo_owner, '--output', str(demo_dir)])
+    demo_sql = (demo_dir/'import.sql').read_text(encoding='utf-8')
+    sql('upgrade', demo_sql)
+    sql('upgrade', demo_sql)
+    check('Requested demo import is idempotent with 2/3/1 owners, all categories and Ceren/Erzurum',
+          sql('upgrade', f'''SELECT count(*),count(DISTINCT "CategoryId"),
+            count(*) FILTER (WHERE "OwnerId"='{OWNER}'),count(*) FILTER (WHERE "OwnerId"='{RENTER}'),
+            count(*) FILTER (WHERE "OwnerId"='{demo_owner}') FROM "Items" WHERE "Description" LIKE '[DEMO] map-demo-%';''') == '6|6|2|3|1'
+          and sql('upgrade', f'''SELECT count(*) FROM "Items" WHERE "OwnerId"='{OWNER}' AND "City"='Erzurum';''') == '1')
+
     REPORT.write_text(json.dumps({'postgres_version':sql('fresh','SHOW server_version;'),
         'production_database_touched':False,'checks':RESULTS},indent=2),encoding='utf-8')
     print(f'Completed {len(RESULTS)} PostgreSQL migration checks. Report: {REPORT}',flush=True)

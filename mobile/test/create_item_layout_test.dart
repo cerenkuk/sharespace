@@ -39,12 +39,15 @@ void main() {
         (w) => w is TextField && w.decoration?.labelText == 'Günlük ücret (₺)');
     await tester.ensureVisible(price);
     await tester.pumpAndSettle();
+    final position = Scrollable.of(tester.element(price)).position;
+    final priceBottom = tester.getRect(price).bottom + position.pixels;
     await tester.ensureVisible(find.text('Akıllı fiyat önerisi al'));
     await tester.pumpAndSettle();
     expect(
-        tester.getRect(price).bottom,
+        priceBottom,
         lessThanOrEqualTo(
-            tester.getRect(find.text('Akıllı fiyat önerisi al')).top));
+            tester.getRect(find.text('Akıllı fiyat önerisi al')).top +
+                position.pixels));
     expect(tester.takeException(), isNull);
   });
 }

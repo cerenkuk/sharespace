@@ -19,6 +19,21 @@ public sealed class ItemsController(ItemService itemService, IWebHostEnvironment
     private Guid Actor => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
     private Guid? OptionalActor => User.Identity?.IsAuthenticated == true ? Actor : null;
 
+    public record LocationInput(double? Latitude, double? Longitude);
+    [Authorize]
+    [HttpPut("items/{id:guid}/location")]
+    public async Task<IActionResult> SetLocation(Guid id, LocationInput input, CancellationToken ct)
+    {
+        if (input.Latitude.HasValue != input.Longitude.HasValue) return BadRequest();
+        var item = await db.Items.SingleOrDefaultAsync(x => x.Id == id && x.OwnerId == Actor, ct);
+        if (item is null) return NotFound();
+        try { (item.Latitude, item.Longitude) = ApproximateLocation.Cell(input.Latitude, input.Longitude); }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        item.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
     [Authorize]
     [HttpGet("items/mine")]
     public async Task<IActionResult> Mine(CancellationToken ct) => Ok(await itemService.SearchItemsAsync(
