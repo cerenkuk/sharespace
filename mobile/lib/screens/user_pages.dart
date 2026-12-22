@@ -333,8 +333,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                           : null),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     TextButton.icon(
                         onPressed: photoBusy ? null : _pickPhoto,
