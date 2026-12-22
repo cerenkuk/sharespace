@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'admin_analytics_page.dart';
 import 'notification_page.dart';
 import '../services/api_client.dart';
 import 'package:flutter/material.dart';
@@ -384,6 +385,12 @@ class _CommunityHomeState extends State<CommunityHome> {
               ),
           ],
           const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AdminAnalyticsPage(api: widget.api))),
+            icon: const Icon(Icons.bar_chart),
+            label: const Text('Günlük / aylık grafikler ve tarih filtresi'),
+          ),
           const Text('Şikâyetler'),
           if (complaints.isEmpty)
             const ListTile(title: Text('Bu sayfada şikâyet yok.')),
