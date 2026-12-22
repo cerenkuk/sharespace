@@ -125,11 +125,12 @@ class _AuthScreenState extends State<AuthScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 12 : 24),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Container(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 16 : 24),
                 decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: .65),
                     borderRadius: BorderRadius.circular(32),
@@ -197,7 +198,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       obscureText: true,
                       onSubmitted: (_) => isBusy ? null : submit(),
                       decoration: const InputDecoration(
-                        labelText: 'Şifre (en az 8 karakter)',
+                        labelText: 'Şifre',
+                        helperText: 'En az 8 karakter; büyük/küçük harf ve rakam.',
+                        helperMaxLines: 3,
                         prefixIcon: Icon(Icons.lock_outline),
                       ),
                     ),
@@ -213,6 +216,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     FilledButton(
                       onPressed: isBusy ? null : submit,
                       child: Text(
+                        textAlign: TextAlign.center,
                         isBusy
                             ? 'Bekleyin...'
                             : isRegisterMode
@@ -223,6 +227,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     TextButton(
                       onPressed: isBusy ? null : toggleMode,
                       child: Text(
+                        textAlign: TextAlign.center,
                         isRegisterMode ? 'Zaten hesabım var' : 'Hesap oluştur',
                       ),
                     ),
