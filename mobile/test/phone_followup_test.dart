@@ -167,6 +167,8 @@ void main() {
     await tester.tap(find.text('Tümü'));
     await tester.pumpAndSettle();
     expect(api.calls, 2);
+    await tester.scrollUntilVisible(find.text('Geçmiş sahibi kaydı'), 180,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('Geçmiş sahibi kaydı'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
