@@ -63,6 +63,11 @@ public sealed class CommunityManagement(ShareSpaceDbContext db, CommunityDirecto
         if (page is < 0 or > 10000) return BadRequest();
         var removed = await db.Set<ListingModeration>().Select(x => x.Id).ToListAsync(ct);
         var complaints = db.Set<Complaint>();
+        var activeListings = await db.Items.CountAsync(x => x.IsActive, ct);
+        var inactiveListings = await db.Items.CountAsync(x => !x.IsActive, ct);
+        var rentalStatuses = await db.Reservations.AsNoTracking()
+            .GroupBy(x => x.Status)
+            .Select(g => new { status = g.Key.ToString(), count = g.Count() }).ToListAsync(ct);
         return Ok(new
         {
             users = directory.Users,
@@ -71,8 +76,11 @@ public sealed class CommunityManagement(ShareSpaceDbContext db, CommunityDirecto
                 .Skip(page * 50).Take(50).ToListAsync(ct),
             stats = new
             {
-                users = directory.Users.Count,
-                listings = directory.Listings.Count,
+                users = await db.Users.CountAsync(ct),
+                listings = activeListings + inactiveListings,
+                activeListings,
+                inactiveListings,
+                rentalStatuses,
                 rentals = await db.Reservations.CountAsync(ct),
                 completedRentals = await db.Reservations.CountAsync(x => x.Status == ReservationStatus.Completed, ct),
                 openComplaints = await complaints.CountAsync(x => x.Status == "open" || x.Status == "reviewing", ct)
