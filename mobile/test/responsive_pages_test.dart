@@ -51,8 +51,8 @@ const longName = 'Çok Uzun İsimli ShareSpace Kullanıcısı';
 const longText =
     'Eşyanın durumu ve teslim ayrıntıları hakkında uzun bir açıklama. '
     'Fotoğraflar, güven puanı ve kiralama koşulları burada incelenebilir.';
-const samplePng =
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+final layoutPhoto =
+    MemoryImage(File('../demo/images/camera.jpg').readAsBytesSync());
 Map<String, dynamic> listing() => {
       'id': 'item',
       'ownerId': 'owner',
@@ -350,6 +350,15 @@ class LayoutCommunity extends CommunityApi {
       throw const SocketException('layout test offline');
 }
 
+class LayoutSession extends ApiClient {
+  LayoutSession()
+      : super(baseUrl: 'https://layout.test/api', client: MockClient(respond));
+  @override
+  Future<List<String>> favorites() async => ['item'];
+  @override
+  Future<List<dynamic>> rentalHistory() async => [rental('Completed')];
+}
+
 class LayoutRentals extends ReservationApi {
   LayoutRentals() : super(baseUrl: 'https://layout.test');
   @override
@@ -394,8 +403,7 @@ class LayoutCamera extends CameraController {
   @override
   Future<void> lockCaptureOrientation([DeviceOrientation? orientation]) async {}
   @override
-  Widget buildPreview() =>
-      Image.file(File('../demo/images/camera.jpg'), fit: BoxFit.cover);
+  Widget buildPreview() => Image(image: layoutPhoto, fit: BoxFit.cover);
 }
 
 typedef LayoutCase = ({String name, Size size, double scale, double keyboard});
@@ -501,8 +509,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        final session = ApiClient(
-            baseUrl: 'https://layout.test/api', client: MockClient(respond));
+        final session = LayoutSession();
         final items = ItemApi(session: session, client: MockClient(respond));
         final community = LayoutCommunity(session);
         final rentals = LayoutRentals();
@@ -577,8 +584,8 @@ void main() {
           'camera-preview' =>
             GuidedCapturePage(cameraFactory: () async => LayoutCamera()),
           'photo-review' => PhotoReviewPage(
-              before: FileImage(File('../demo/images/camera.jpg')),
-              after: FileImage(File('../demo/images/camera.jpg')),
+              before: layoutPhoto,
+              after: layoutPhoto,
               beforeDate: '22.12.2026 12:00',
               afterDate: '23.12.2026 12:00'),
           'payment' => TestPaymentPage(
@@ -592,8 +599,8 @@ void main() {
           'object-region' => ObjectRegionPage(
               imageUrl: 'https://layout.test/image',
               title: 'Eşyanın karşılaştırılacak bölgesini seç',
-              client: MockClient((_) async =>
-                  http.Response.bytes(base64Decode(samplePng), 200))),
+              client: MockClient(
+                  (_) async => http.Response.bytes(layoutPhoto.bytes, 200))),
           'location-picker' => const LocationPickerPage(
               initial: ApproximatePoint(39.91, 41.27), renderTiles: false),
           'community' ||
@@ -626,11 +633,17 @@ void main() {
                     key: captureKey,
                     child: SpaceBackground(animate: false, child: child!))),
             home: widget));
-        if (page == 'object-region') {
-          // The engine image codec completes outside the test's fake clock.
-          await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 100)));
-        }
+        // File and engine image decoding complete outside the fake test clock.
+        await tester.runAsync(() async {
+          final context = tester.element(find.byType(Scaffold).first);
+          await precacheImage(
+              const AssetImage('assets/branding/sharespace-logo.jpg'), context);
+          if (['object-region', 'photo-review', 'camera-preview']
+              .contains(page)) {
+            await precacheImage(layoutPhoto, context);
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+        });
         await tester.pumpAndSettle();
         if (page == 'home') {
           final search = tester.getRect(find.byType(TextField).first);
@@ -660,7 +673,29 @@ void main() {
             await tester.tap(find.text('Favoriler'));
             await tester.pumpAndSettle();
             expect(find.text('Favorilerin'), findsOneWidget);
+            expect(find.text(longTitle), findsOneWidget);
           }
+        }
+        if (page == 'history') {
+          expect(find.text(longTitle), findsOneWidget);
+          expect(find.text('Geçmiş yüklenemedi'), findsNothing);
+        }
+        if (page == 'object-region') {
+          expect(find.byType(RegionSelectionCanvas), findsOneWidget);
+          final selectedImage = find.descendant(
+              of: find.byType(RegionSelectionCanvas),
+              matching: find.byType(Image));
+          await tester.runAsync(() => precacheImage(
+              tester.widget<Image>(selectedImage).image,
+              tester.element(selectedImage)));
+          await tester.pumpAndSettle();
+          expect(
+              tester
+                  .widget<RawImage>(find.descendant(
+                      of: find.byType(RegionSelectionCanvas),
+                      matching: find.byType(RawImage)))
+                  .image,
+              isNotNull);
         }
         if (page == 'profile') {
           await tester.tap(find.text('Profil'));
