@@ -26,8 +26,7 @@ class NotificationsPage extends StatelessWidget {
                 builder: (_) =>
                     RentalDetailPage(id: rental, session: api.session)));
       } else if (conversation != null) {
-        final userId = await api.session.accountId() ??
-            (await api.object('me'))['id'] as String;
+        final userId = await api.currentUserId();
         if (!context.mounted) return;
         await Navigator.push(
             context,

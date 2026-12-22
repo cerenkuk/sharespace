@@ -20,6 +20,12 @@ class CommunityApi {
   final String baseUrl;
   final ApiClient _session;
   ApiClient get session => _session;
+  Future<String> currentUserId() async {
+    final saved =
+        (await SharedPreferences.getInstance()).getString('account_id');
+    return saved ?? (await object('me'))['id'] as String;
+  }
+
   final http.Client _client;
   final _pendingReads = <String, ({Json? body, String? userId})>{};
   Timer? _readRetry;
