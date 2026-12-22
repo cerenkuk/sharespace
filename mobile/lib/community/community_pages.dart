@@ -336,6 +336,53 @@ class _CommunityHomeState extends State<CommunityHome> {
               '${stats['users']} kullanıcı · ${stats['listings']} ilan · ${stats['rentals']} kiralama'),
           Text(
               '${stats['completedRentals']} tamamlanan kiralama · ${stats['openComplaints']} açık şikâyet'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in {
+                'Toplam kullanıcı': stats['users'],
+                'Toplam ilan': stats['listings'],
+                'Toplam kiralama': stats['rentals'],
+                if (stats.containsKey('activeListings'))
+                  'Aktif ilan': stats['activeListings'],
+                if (stats.containsKey('inactiveListings'))
+                  'Pasif ilan': stats['inactiveListings'],
+              }.entries)
+                SizedBox(
+                  width: 160,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(entry.key),
+                          Text('${entry.value}',
+                              style: Theme.of(context).textTheme.headlineSmall),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (stats['rentalStatuses'] is List) ...[
+            const SizedBox(height: 12),
+            const Text('Kiralama durumları'),
+            for (final row in (stats['rentalStatuses'] as List).cast<Json>())
+              ListTile(
+                title: Text({
+                  'Pending': 'Onay bekliyor',
+                  'Approved': 'Onaylandı',
+                  'Active': 'Devam ediyor',
+                  'Completed': 'Tamamlandı',
+                  'Rejected': 'Reddedildi',
+                  'Cancelled': 'İptal edildi',
+                }[row['status']] ?? '${row['status']}'),
+                trailing: Text('${row['count']}'),
+              ),
+          ],
           const SizedBox(height: 12),
           const Text('Şikâyetler'),
           if (complaints.isEmpty)
