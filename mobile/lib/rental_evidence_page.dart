@@ -261,15 +261,7 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
             controller: _scrollController,
             padding: const EdgeInsets.all(20),
             children: [
-              Row(children: [
-                Expanded(
-                    child: Text(_title,
-                        style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            color: shareInk))),
-                if (_status != null) StatusBadge(_status!),
-              ]),
+              RentalHeading(title: _title, status: _status ?? widget.status),
               const SizedBox(height: 6),
               Text('Kiralama #${widget.reservationId.substring(0, 8)}',
                   style: const TextStyle(color: Colors.black54, fontSize: 12)),
@@ -549,7 +541,8 @@ class _RentalEvidencePageState extends State<RentalEvidencePage> {
           borderRadius: BorderRadius.circular(12),
           child: photo == null
               ? Container(
-                  height: 90,
+                  constraints: const BoxConstraints(minHeight: 90),
+                  padding: const EdgeInsets.all(12),
                   color: const Color(0xFFF1EFF9),
                   alignment: Alignment.center,
                   child: const Column(

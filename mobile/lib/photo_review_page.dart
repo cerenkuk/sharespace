@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'design/scrollable_viewport.dart';
 
 /// Independent viewports: matching screen coordinates do not imply alignment.
 class PhotoReviewPage extends StatefulWidget {
@@ -38,7 +39,8 @@ class _PhotoReviewPageState extends State<PhotoReviewPage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Fotoğrafları incele')),
         body: SafeArea(
-            child: Column(children: [
+            child: ScrollableViewport(
+                child: Column(children: [
           Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Text(
@@ -85,7 +87,7 @@ class _PhotoReviewPageState extends State<PhotoReviewPage> {
                                 image: widget.after,
                                 controller: _after)),
                       ]))),
-        ])),
+        ]))),
       );
 }
 

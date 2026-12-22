@@ -1,4 +1,5 @@
 import 'nearby_items_map.dart';
+import 'design/responsive_form_row.dart';
 import 'location_picker_page.dart';
 import 'services/approximate_location.dart';
 import 'package:flutter/material.dart';
@@ -195,13 +196,14 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                 TextField(
                   controller: cityCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Şehir veya İlçe (ör. Erzurum)',
+                    labelText: 'Şehir / ilçe',
+                    hintText: 'Örn. Erzurum',
                     prefixIcon: Icon(Icons.location_on_outlined),
                     border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                ResponsiveFormRow(
                   children: [
                     Expanded(
                       child: TextField(
@@ -245,6 +247,7 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: tempSort,
                   decoration: const InputDecoration(
                       labelText: 'Sıralama', border: OutlineInputBorder()),
@@ -252,10 +255,12 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                     DropdownMenuItem(value: '', child: Text('Varsayılan')),
                     DropdownMenuItem(
                         value: 'price_asc',
-                        child: Text('Fiyat: Düşükten Yükseğe')),
+                        child: Text('Fiyat: Düşükten Yükseğe',
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
                     DropdownMenuItem(
                         value: 'price_desc',
-                        child: Text('Fiyat: Yüksekten Düşüğe')),
+                        child: Text('Fiyat: Yüksekten Düşüğe',
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) => setModalState(() => tempSort = v ?? ''),
                 ),
@@ -339,116 +344,120 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
               onPressed: _loadInitial),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TextField(
-              controller: _searchCtrl,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _applySearch(),
-              decoration: InputDecoration(
-                hintText: 'Çadır, matkap, kamera, projeksiyon ara...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                    icon: const Icon(Icons.arrow_forward),
-                    onPressed: _applySearch),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+              child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: TextField(
+                controller: _searchCtrl,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _applySearch(),
+                decoration: InputDecoration(
+                  hintText: 'Çadır, matkap, kamera, projeksiyon ara...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                      icon: const Icon(Icons.arrow_forward),
+                      onPressed: _applySearch),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
               ),
             ),
-          ),
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: FilterChip(
-                    label: const Text('Tümü'),
-                    selected: _selectedCategoryId == null,
-                    onSelected: (_) {
-                      setState(() => _selectedCategoryId = null);
-                      _applySearch();
-                    },
-                  ),
-                ),
-                ..._categories.map(
-                  (c) => Padding(
+            SizedBox(
+              height: 44 * MediaQuery.textScalerOf(context).scale(1),
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: FilterChip(
-                      label: Text(c.name),
-                      selected: _selectedCategoryId == c.id,
+                      label: const Text('Tümü'),
+                      selected: _selectedCategoryId == null,
                       onSelected: (_) {
-                        setState(() => _selectedCategoryId = c.id);
+                        setState(() => _selectedCategoryId = null);
                         _applySearch();
                       },
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(
-                              value: false,
-                              icon: Icon(Icons.view_list_outlined),
-                              label: Text('Liste')),
-                          ButtonSegment(
-                              value: true,
-                              icon: Icon(Icons.map_outlined),
-                              label: Text('Harita'))
-                        ],
-                        selected: {
-                          _mapMode
+                  ..._categories.map(
+                    (c) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: FilterChip(
+                        label: Text(c.name),
+                        selected: _selectedCategoryId == c.id,
+                        onSelected: (_) {
+                          setState(() => _selectedCategoryId = c.id);
+                          _applySearch();
                         },
-                        onSelectionChanged: (value) =>
-                            setState(() => _mapMode = value.single)),
-                    OutlinedButton.icon(
-                        onPressed: _locating ? null : _locate,
-                        icon: const Icon(Icons.near_me_outlined),
-                        label: Text(_locating
-                            ? 'Konum alınıyor…'
-                            : 'Yakınımdaki ilanlar')),
-                    if (_origin != null) ...[
-                      DropdownButton<double>(
-                          value: _radiusKm,
-                          items: [5.0, 10.0, 25.0, 50.0]
-                              .map((r) => DropdownMenuItem(
-                                  value: r, child: Text('${r.toInt()} km')))
-                              .toList(),
-                          onChanged: (r) {
-                            if (r != null) {
-                              setState(() => _radiusKm = r);
-                              _applySearch();
-                            }
-                          }),
-                      ActionChip(
-                          label: const Text('Konumu temizle'),
-                          onPressed: () {
-                            setState(() => _origin = null);
-                            _applySearch();
-                          }),
-                    ],
-                  ])),
-          if (_locationError != null)
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(_locationError!,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error))),
-          const SizedBox(height: 8),
-          Expanded(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(
+                                value: false,
+                                icon: Icon(Icons.view_list_outlined),
+                                label: Text('Liste')),
+                            ButtonSegment(
+                                value: true,
+                                icon: Icon(Icons.map_outlined),
+                                label: Text('Harita'))
+                          ],
+                          selected: {
+                            _mapMode
+                          },
+                          onSelectionChanged: (value) =>
+                              setState(() => _mapMode = value.single)),
+                      OutlinedButton.icon(
+                          onPressed: _locating ? null : _locate,
+                          icon: const Icon(Icons.near_me_outlined),
+                          label: Text(_locating
+                              ? 'Konum alınıyor…'
+                              : 'Yakınımdaki ilanlar')),
+                      if (_origin != null) ...[
+                        DropdownButton<double>(
+                            value: _radiusKm,
+                            items: [5.0, 10.0, 25.0, 50.0]
+                                .map((r) => DropdownMenuItem(
+                                    value: r, child: Text('${r.toInt()} km')))
+                                .toList(),
+                            onChanged: (r) {
+                              if (r != null) {
+                                setState(() => _radiusKm = r);
+                                _applySearch();
+                              }
+                            }),
+                        ActionChip(
+                            label: const Text('Konumu temizle'),
+                            onPressed: () {
+                              setState(() => _origin = null);
+                              _applySearch();
+                            }),
+                      ],
+                    ])),
+            if (_locationError != null)
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(_locationError!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error))),
+            const SizedBox(height: 8),
+          ])),
+          SliverToBoxAdapter(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
@@ -468,12 +477,15 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                         ),
                       )
                     : _mapMode
-                        ? NearbyItemsMap(
-                            items: _items,
-                            imageUrl: _api.resolveImageUrl,
-                            origin: _origin,
-                            onOpen: _openItem,
-                            renderTiles: widget.renderMapTiles)
+                        ? SizedBox(
+                            height:
+                                520 * MediaQuery.textScalerOf(context).scale(1),
+                            child: NearbyItemsMap(
+                                items: _items,
+                                imageUrl: _api.resolveImageUrl,
+                                origin: _origin,
+                                onOpen: _openItem,
+                                renderTiles: widget.renderMapTiles))
                         : _items.isEmpty
                             ? const Center(
                                 child: Text(
@@ -489,30 +501,20 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
                                       : width >= 680
                                           ? 2
                                           : 1;
-                                  if (crossAxisCount == 1) {
-                                    return ListView.builder(
-                                      padding: const EdgeInsets.all(16),
-                                      itemCount: _items.length,
-                                      itemBuilder: (ctx, idx) => Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 14),
-                                        child: _buildItemCard(_items[idx]),
-                                      ),
-                                    );
-                                  }
-                                  return GridView.builder(
+                                  final cardWidth =
+                                      (width - 32 - (crossAxisCount - 1) * 16) /
+                                          crossAxisCount;
+                                  return Padding(
                                     padding: const EdgeInsets.all(16),
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: crossAxisCount,
-                                      crossAxisSpacing: 16,
-                                      mainAxisSpacing: 16,
-                                      mainAxisExtent:
-                                          (width / crossAxisCount) * 0.75 + 125,
-                                    ),
-                                    itemCount: _items.length,
-                                    itemBuilder: (ctx, idx) =>
-                                        _buildItemCard(_items[idx]),
+                                    child: Wrap(
+                                        spacing: 16,
+                                        runSpacing: 16,
+                                        children: [
+                                          for (final item in _items)
+                                            SizedBox(
+                                                width: cardWidth,
+                                                child: _buildItemCard(item)),
+                                        ]),
                                   );
                                 },
                               ),
@@ -624,7 +626,11 @@ class _ItemExplorePageState extends State<ItemExplorePage> {
           children: [
             const Icon(Icons.inventory_2_outlined, size: 36),
             const SizedBox(height: 4),
-            Text(categoryName),
+            Flexible(
+                child: Text(categoryName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center)),
           ],
         ),
       ),

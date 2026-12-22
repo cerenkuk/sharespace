@@ -261,22 +261,22 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-                title: const Text('Google hesab?n? ba?la'),
+                title: const Text('Google hesabını bağla'),
                 content: SingleChildScrollView(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Text(
-                      'Ayn? e-postaya sahip Google hesab?n? se?. ?nce mevcut ShareSpace ?ifreni do?rula.'),
+                      'Aynı e-postaya sahip Google hesabını seç. Önce mevcut ShareSpace şifreni doğrula.'),
                   const SizedBox(height: 16),
                   PasswordInput(
-                      controller: password, label: 'ShareSpace ?ifren'),
+                      controller: password, label: 'ShareSpace şifren'),
                 ])),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(dialog, false),
-                      child: const Text('Vazge?')),
+                      child: const Text('Vazgeç')),
                   FilledButton(
                       onPressed: () => Navigator.pop(dialog, true),
-                      child: const Text('Google hesab?n? se?'))
+                      child: const Text('Google hesabını seç'))
                 ]));
     final currentPassword = password.text;
     // The dialog owns its transition; dispose after that transition has completed.
@@ -289,7 +289,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (mounted) {
         setState(() => googleLinked = true);
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Google hesab?n ba?land?.')));
+            const SnackBar(content: Text('Google hesabın bağlandı.')));
       }
     } catch (error) {
       if (mounted) {
@@ -405,8 +405,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                         : Icons.account_circle_outlined),
                     label: Text(
                         googleLinked
-                            ? 'Google hesab? ba?l?'
-                            : 'Google hesab?m? ba?la',
+                            ? 'Google hesabı bağlı'
+                            : 'Google hesabımı bağla',
                         textAlign: TextAlign.center)),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -416,7 +416,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                             builder: (_) =>
                                 ChangePasswordPage(api: widget.api))),
                     icon: const Icon(Icons.password_rounded),
-                    label: const Text('?ifremi de?i?tir')),
+                    label: const Text('Şifremi değiştir')),
                 const SizedBox(height: 12),
                 TextField(
                     controller: nameController,
@@ -453,7 +453,8 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+          child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -467,7 +468,7 @@ class _EmptyState extends StatelessWidget {
             Text(message, textAlign: TextAlign.center),
           ],
         ),
-      ),
+      )),
     );
   }
 }

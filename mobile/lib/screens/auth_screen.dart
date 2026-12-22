@@ -218,8 +218,8 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 12),
                     PasswordInput(
                       controller: passwordController,
-                      label: '?ifre',
-                      helper: 'En az 8 karakter; b?y?k/k???k harf ve rakam.',
+                      label: 'Şifre',
+                      helper: 'En az 8 karakter; büyük/küçük harf ve rakam.',
                       enabled: !isBusy,
                       onSubmitted: (_) => isBusy ? null : submit(),
                     ),

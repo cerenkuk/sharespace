@@ -8,16 +8,19 @@ import 'share_ui.dart';
 import 'test_payment_page.dart';
 
 class RentalDetailPage extends StatefulWidget {
-  const RentalDetailPage({required this.id, required this.session, super.key});
+  const RentalDetailPage(
+      {required this.id, required this.session, this.api, super.key});
   final String id;
   final ApiClient session;
+  final ReservationApi? api;
   @override
   State<RentalDetailPage> createState() => _RentalDetailPageState();
 }
 
 class _RentalDetailPageState extends State<RentalDetailPage> {
-  late final api = ReservationApi(
-      baseUrl: widget.session.serverBaseUrl, session: widget.session);
+  late final api = widget.api ??
+      ReservationApi(
+          baseUrl: widget.session.serverBaseUrl, session: widget.session);
   late Future<Map<String, dynamic>> future = api.getReservation(widget.id);
   @override
   Widget build(BuildContext context) => Scaffold(

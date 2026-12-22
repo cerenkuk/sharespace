@@ -51,7 +51,9 @@ class WelcomeScreen extends StatelessWidget {
                                 child: const Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Text('Başlayalım'),
+                                      Flexible(
+                                          child: Text('Başlayalım',
+                                              textAlign: TextAlign.center)),
                                       SizedBox(width: 16),
                                       Icon(Icons.arrow_forward_rounded)
                                     ])),

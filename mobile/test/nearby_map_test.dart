@@ -98,15 +98,20 @@ void main() {
     await tester.tap(find.text('2 ilan'));
     await tester.pumpAndSettle();
     expect(find.text('Test one'), findsOneWidget);
-    await tester.drag(
-        find
-            .descendant(
-                of: find.byType(NearbyItemsMap),
-                matching: find.byType(ListView))
-            .first,
-        const Offset(0, -140));
+    final selectedList = find
+        .descendant(
+            of: find.byType(NearbyItemsMap), matching: find.byType(ListView))
+        .first;
+    await tester.ensureVisible(selectedList);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Test two'), 120,
+        scrollable: find
+            .descendant(of: selectedList, matching: find.byType(Scrollable))
+            .first);
     await tester.pumpAndSettle();
     expect(find.text('Test two'), findsOneWidget);
+    await tester.ensureVisible(find.text('Liste'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Liste'));
     await tester.pumpAndSettle();
     expect(find.byType(FlutterMap), findsNothing);

@@ -448,38 +448,41 @@ Widget adminPanel(CommunityApi api) {
         for (final listing in (data['listings'] as List).cast<Json>())
           ListTile(
             title: Text(listing['name'] as String),
-            subtitle: Text('Sahip: ${listing['ownerId']}'),
-            trailing: listing['removed'] == true
-                ? const Text('Yayından kaldırıldı')
-                : TextButton(
-                    child: const Text('Yayından kaldır'),
-                    onPressed: () async {
-                      final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (dialog) => AlertDialog(
-                                title:
-                                    const Text('İlan yayından kaldırılsın mı?'),
-                                content: Text(listing['name'] as String),
-                                actions: [
-                                  TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(dialog, false),
-                                      child: const Text('Vazgeç')),
-                                  FilledButton(
-                                      onPressed: () =>
-                                          Navigator.pop(dialog, true),
-                                      child: const Text('Kaldır')),
-                                ],
-                              ));
-                      if (confirm == true && context.mounted) {
-                        await communityAction(context, () async {
-                          await api.request(
-                              'admin/listings/${listing['id']}/remove',
-                              method: 'PUT');
-                          refresh();
-                        });
-                      }
-                    }),
+            subtitle:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Sahip: ${listing['ownerId']}'),
+              listing['removed'] == true
+                  ? const Text('Yayından kaldırıldı')
+                  : TextButton(
+                      child: const Text('Yayından kaldır'),
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (dialog) => AlertDialog(
+                                  title: const Text(
+                                      'İlan yayından kaldırılsın mı?'),
+                                  content: Text(listing['name'] as String),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialog, false),
+                                        child: const Text('Vazgeç')),
+                                    FilledButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialog, true),
+                                        child: const Text('Kaldır')),
+                                  ],
+                                ));
+                        if (confirm == true && context.mounted) {
+                          await communityAction(context, () async {
+                            await api.request(
+                                'admin/listings/${listing['id']}/remove',
+                                method: 'PUT');
+                            refresh();
+                          });
+                        }
+                      }),
+            ]),
           ),
         const Text('Kullanıcılar'),
         for (final user in (data['users'] as List).cast<Json>())

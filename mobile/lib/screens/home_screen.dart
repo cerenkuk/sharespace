@@ -342,6 +342,57 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
 
+  Widget _shortcut(
+          {required String title,
+          required String description,
+          required IconData icon,
+          required Color accent,
+          required Color tint,
+          required VoidCallback onTap}) =>
+      PressableCard(
+          color: tint,
+          onTap: onTap,
+          child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(icon, color: accent, size: 30),
+                    const SizedBox(height: 12),
+                    Text(title,
+                        style: TextStyle(
+                            fontSize: MediaQuery.sizeOf(context).width < 360
+                                ? 14
+                                : 16,
+                            fontWeight: FontWeight.w800,
+                            color: spaceInk)),
+                    const SizedBox(height: 6),
+                    Text(description,
+                        style: const TextStyle(fontSize: 12, height: 1.45)),
+                  ])));
+
+  Widget _homeShortcuts() => IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+            child: _shortcut(
+                title: 'YZ Asistanı',
+                description: 'İhtiyacını anlat',
+                icon: Icons.auto_awesome_rounded,
+                accent: const Color(0xff7954bd),
+                tint: const Color(0xffeee7fc),
+                onTap: () => open(AiAssistantPage(api: items)))),
+        const SizedBox(width: 12),
+        Expanded(
+            child: _shortcut(
+                title: 'Yakınımdakiler',
+                description: 'Haritada keşfet',
+                icon: Icons.location_on_outlined,
+                accent: const Color(0xff496acb),
+                tint: const Color(0xffe1eaff),
+                onTap: () =>
+                    open(ItemExplorePage(api: items, initialMap: true)))),
+      ]));
+
   Widget _dashboard() => ListView(
           key: const PageStorageKey('home-dashboard'),
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -353,49 +404,6 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(height: 4),
             Text('Paylaş, keşfet, birlikte kullan.',
                 style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 14),
-            PressableCard(
-                color: const Color(0xffeee7fc),
-                onTap: () => open(AiAssistantPage(api: items)),
-                child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Row(children: [
-                      Container(
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                              color: const Color(0xff7954bd),
-                              borderRadius: BorderRadius.circular(18)),
-                          child: const Icon(Icons.auto_awesome_rounded,
-                              color: Colors.white, size: 27)),
-                      const SizedBox(width: 14),
-                      const Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Text('Yapay zekâ asistanı',
-                                style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
-                                    color: spaceInk)),
-                            SizedBox(height: 5),
-                            Text('İhtiyacını anlat, uygun eşyaları bulalım.',
-                                style: TextStyle(fontSize: 12, height: 1.5)),
-                          ])),
-                      const Icon(Icons.arrow_outward_rounded,
-                          color: Color(0xff7954bd), size: 21),
-                    ]))),
-            const SizedBox(height: 16),
-            PressableCard(
-                color: const Color(0xffe1eaff),
-                onTap: () =>
-                    open(ItemExplorePage(api: items, initialMap: true)),
-                child: const ListTile(
-                    leading:
-                        Icon(Icons.near_me_outlined, color: Color(0xff496acb)),
-                    title: Text('Yakınımdaki ilanlar'),
-                    subtitle:
-                        Text('Haritada keşfet · Yalnızca yaklaşık bölgeler'),
-                    trailing: Icon(Icons.chevron_right))),
             const SizedBox(height: 14),
             TextField(
                 controller: _search,
@@ -413,7 +421,9 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
                               openFilters: true));
                         },
                         icon: const Icon(Icons.tune_rounded)))),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            _homeShortcuts(),
+            const SizedBox(height: 20),
             PressableCard(
                 color: const Color(0xff6264b7),
                 onTap: _explore,
@@ -445,10 +455,11 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
                                   fontSize: 13)),
                           SizedBox(height: 12),
                           Row(children: [
-                            Text('Keşfet',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700)),
+                            Flexible(
+                                child: Text('Keşfet',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700))),
                             SizedBox(width: 8),
                             Icon(Icons.arrow_forward_rounded,
                                 color: Colors.white, size: 18)

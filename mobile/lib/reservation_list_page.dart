@@ -197,20 +197,12 @@ class _ReservationListPageState extends State<ReservationListPage> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.stretch,
                                           children: [
-                                        Row(children: [
-                                          const Icon(Icons.inventory_2_outlined,
-                                              color: sharePrimary),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                              child: Text(
-                                                  item['itemTitle']
-                                                          as String? ??
-                                                      'Eşya',
-                                                  style: TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w700))),
-                                          StatusBadge(item['status'] as String),
-                                        ]),
+                                        RentalHeading(
+                                            title:
+                                                item['itemTitle'] as String? ??
+                                                    'Eşya',
+                                            status: item['status'] as String,
+                                            icon: Icons.inventory_2_outlined),
                                         const SizedBox(height: 8),
                                         Text(
                                             item['isRenter'] == false

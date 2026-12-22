@@ -218,15 +218,8 @@ class _ConversationPageState extends State<ConversationPage> {
                                 fontWeight: count > 0
                                     ? FontWeight.w600
                                     : FontWeight.normal))),
-                    trailing: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(_time(context, last),
-                              style: Theme.of(context).textTheme.labelSmall),
-                          const SizedBox(height: 8),
-                          const Icon(Icons.chevron_right, size: 18)
-                        ]),
+                    trailing: Text(_time(context, last),
+                        style: Theme.of(context).textTheme.labelSmall),
                     onTap: () => _open(row['id'] as String, name, refresh));
               }),
           ];

@@ -235,18 +235,12 @@ class _IncomingRequestsPageState extends State<IncomingRequestsPage> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Row(children: [
-                                              Expanded(
-                                                  child: Text(
-                                                      item['itemTitle']
-                                                              as String? ??
-                                                          'Eşya',
-                                                      style: TextStyle(
-                                                          fontWeight: FontWeight
-                                                              .w700))),
-                                              StatusBadge(
-                                                  item['status'] as String)
-                                            ]),
+                                            RentalHeading(
+                                                title: item['itemTitle']
+                                                        as String? ??
+                                                    'Eşya',
+                                                status:
+                                                    item['status'] as String),
                                             const SizedBox(height: 12),
                                             Text(
                                                 '${friendlyDate(item['startDate'])} → ${friendlyDate(item['endDate'])}',

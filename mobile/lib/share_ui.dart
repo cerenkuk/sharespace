@@ -37,6 +37,42 @@ String friendlyDate(String value, {bool time = false}) {
       : result;
 }
 
+class RentalHeading extends StatelessWidget {
+  const RentalHeading(
+      {required this.title, required this.status, this.icon, super.key});
+  final String title;
+  final String status;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final heading =
+            Text(title, style: Theme.of(context).textTheme.titleLarge);
+        if (box.maxWidth < 440 ||
+            MediaQuery.textScalerOf(context).scale(1) > 1.2) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, color: sharePrimary),
+                  const SizedBox(height: 8)
+                ],
+                heading,
+                const SizedBox(height: 8),
+                StatusBadge(status),
+              ]);
+        }
+        return Row(children: [
+          if (icon != null) ...[
+            Icon(icon, color: sharePrimary),
+            const SizedBox(width: 8)
+          ],
+          Expanded(child: heading),
+          const SizedBox(width: 12),
+          StatusBadge(status),
+        ]);
+      });
+}
+
 class StatusBadge extends StatelessWidget {
   const StatusBadge(this.status, {super.key});
   final String status;
@@ -124,8 +160,10 @@ class RentalProgress extends StatelessWidget {
                             ? sharePrimary
                             : const Color(0xFFE1DDED))),
             Container(
-                width: 30,
-                height: 30,
+                width:
+                    MediaQuery.textScalerOf(context).scale(14) > 20 ? 44 : 30,
+                height:
+                    MediaQuery.textScalerOf(context).scale(14) > 20 ? 44 : 30,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                     shape: BoxShape.circle,

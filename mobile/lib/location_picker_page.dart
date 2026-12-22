@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'services/approximate_location.dart';
+import 'design/scrollable_viewport.dart';
 
 Widget mapTiles() => TileLayer(
       urlTemplate: const String.fromEnvironment('MAP_TILE_URL',
@@ -41,9 +42,11 @@ Future<ApproximatePoint?> requestApproximateLocation(
 }
 
 class LocationPickerPage extends StatefulWidget {
-  const LocationPickerPage({this.initial, this.service, super.key});
+  const LocationPickerPage(
+      {this.initial, this.service, this.renderTiles = true, super.key});
   final ApproximatePoint? initial;
   final ApproximateLocationService? service;
+  final bool renderTiles;
   @override
   State<LocationPickerPage> createState() => _LocationPickerPageState();
 }
@@ -83,7 +86,8 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('Yaklaşık bölge seç')),
       body: SafeArea(
-          child: Column(children: [
+          child: ScrollableViewport(
+              child: Column(children: [
         Padding(
             padding: const EdgeInsets.all(12),
             child: Column(children: [
@@ -119,7 +123,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                         ApproximatePoint.fromCoordinates(
                             p.latitude, p.longitude))),
                 children: [
-              mapTiles(),
+              if (widget.renderTiles) mapTiles(),
               if (_point != null)
                 CircleLayer(circles: [
                   CircleMarker(
@@ -132,7 +136,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                 ]),
               Align(alignment: Alignment.bottomRight, child: mapAttribution())
             ])),
-      ])));
+      ]))));
 }
 
 class LocationField extends StatelessWidget {

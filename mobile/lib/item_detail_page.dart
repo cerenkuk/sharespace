@@ -9,6 +9,7 @@ import 'community/community_chat.dart';
 import 'create_reservation_page.dart';
 import 'reservation_api.dart';
 import 'package:flutter/material.dart';
+import 'design/responsive_form_row.dart';
 import 'item_api.dart';
 
 class ItemDetailPage extends StatefulWidget {
@@ -283,10 +284,10 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(14),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            child: ResponsiveFormRow(
                               children: [
-                                Column(
+                                Expanded(
+                                    child: Column(
                                   children: [
                                     const Text('Günlük Ücret'),
                                     const SizedBox(height: 4),
@@ -299,8 +300,10 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                                               fontWeight: FontWeight.bold),
                                     ),
                                   ],
-                                ),
-                                Column(
+                                )),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                    child: Column(
                                   children: [
                                     const Text('Depozito'),
                                     const SizedBox(height: 4),
@@ -313,7 +316,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                                               fontWeight: FontWeight.bold),
                                     ),
                                   ],
-                                ),
+                                )),
                               ],
                             ),
                           ),

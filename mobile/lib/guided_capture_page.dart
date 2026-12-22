@@ -277,24 +277,26 @@ class _GuidedCapturePageState extends State<GuidedCapturePage>
                 ? const Center(child: CircularProgressIndicator())
                 : _camera == null && _captured == null
                     ? Center(
-                        child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.no_photography_outlined,
-                                      size: 48),
-                                  const SizedBox(height: 16),
-                                  Text(_error ?? 'Kamera hazır değil.',
-                                      textAlign: TextAlign.center),
-                                  const SizedBox(height: 16),
-                                  FilledButton(
-                                      onPressed: _start,
-                                      child: const Text('Yeniden dene')),
-                                  TextButton(
-                                      onPressed: () => Navigator.pop(context),
-                                      child: const Text('Geri dön')),
-                                ])))
+                        child: SingleChildScrollView(
+                            child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.no_photography_outlined,
+                                          size: 48),
+                                      const SizedBox(height: 16),
+                                      Text(_error ?? 'Kamera hazır değil.',
+                                          textAlign: TextAlign.center),
+                                      const SizedBox(height: 16),
+                                      FilledButton(
+                                          onPressed: _start,
+                                          child: const Text('Yeniden dene')),
+                                      TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(context),
+                                          child: const Text('Geri dön')),
+                                    ]))))
                     : LayoutBuilder(builder: (context, constraints) {
                         final frame =
                             ColoredBox(color: Colors.black, child: _frame());

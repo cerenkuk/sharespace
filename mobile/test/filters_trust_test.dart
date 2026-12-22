@@ -36,7 +36,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Gelişmiş Filtreleme'), findsOneWidget);
     await tester.enterText(
-        find.widgetWithText(TextField, 'Şehir veya İlçe (ör. Erzurum)'),
+        find.widgetWithText(TextField, 'Şehir / ilçe'),
         'Ankara');
     await tester.enterText(
         find.widgetWithText(TextField, 'Min Fiyat (₺)'), '100,5');

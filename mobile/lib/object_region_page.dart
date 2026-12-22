@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'design/scrollable_viewport.dart';
 import 'package:http/http.dart' as http;
 import 'share_ui.dart';
 
@@ -10,11 +11,13 @@ class ObjectRegionPage extends StatefulWidget {
   const ObjectRegionPage(
       {required this.imageUrl,
       required this.title,
+      this.client,
       this.headers = const {},
       super.key});
   final Map<String, String> headers;
   final String imageUrl;
   final String title;
+  final http.Client? client;
   @override
   State<ObjectRegionPage> createState() => _ObjectRegionPageState();
 }
@@ -35,7 +38,7 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
 
   Future<void> _load() async {
     setState(() => _error = null);
-    final client = http.Client();
+    final client = widget.client ?? http.Client();
     try {
       final response = await client
           .get(Uri.parse(widget.imageUrl), headers: widget.headers)
@@ -62,7 +65,7 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
             () => _error = 'Fotoğraf yüklenemedi. Bağlantıyı kontrol edin.');
       }
     } finally {
-      client.close();
+      if (widget.client == null) client.close();
     }
   }
 
@@ -76,58 +79,63 @@ class _ObjectRegionPageState extends State<ObjectRegionPage> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
-          child: Column(children: [
-        const Padding(
-            padding: EdgeInsets.all(16),
-            child: InfoPanel(
-                title: 'Eşyanın tamamını çerçevele',
-                message:
-                    'Parmağını bir köşeden diğerine sürükle. Çok dar seçme; eşyanın aynı yüzü iki fotoğrafta da görünmeli.')),
-        Expanded(
-            child: _bytes == null
-                ? Center(
-                    child: _error == null
-                        ? const CircularProgressIndicator()
-                        : TextButton(onPressed: _load, child: Text(_error!)))
-                : Center(
-                    child: AspectRatio(
-                        aspectRatio: _ratio,
-                        child: RegionSelectionCanvas(
-                          key: ValueKey(_selectionVersion),
-                          onChanged: (value) => setState(() => _region = value),
-                          child: Image.memory(_bytes!, fit: BoxFit.fill),
-                        )))),
-        Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(children: [
-              Text(valid
-                  ? 'Çerçeve hazır. İstersen tekrar çizerek değiştirebilirsin.'
-                  : _region == null
-                      ? 'Başlamak için fotoğrafın üzerinde sürükle.'
-                      : 'Alan çok küçük. Eşyanın tamamını içine al.'),
-              TextButton(
-                  onPressed: _region == null
-                      ? null
-                      : () => setState(() {
-                            _region = null;
-                            _selectionVersion++;
-                          }),
-                  child: const Text('Seçimi temizle')),
-              SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                      onPressed: valid
-                          ? () => Navigator.pop(context, {
-                                'x': _region!.left,
-                                'y': _region!.top,
-                                'width': _region!.width,
-                                'height': _region!.height,
-                              })
-                          : null,
-                      icon: const Icon(Icons.check),
-                      label: const Text('Bu alanla devam et'))),
-            ])),
-      ])),
+          child: ScrollableViewport(
+              minHeight: 740,
+              child: Column(children: [
+                const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: InfoPanel(
+                        title: 'Eşyanın tamamını çerçevele',
+                        message:
+                            'Parmağını bir köşeden diğerine sürükle. Çok dar seçme; eşyanın aynı yüzü iki fotoğrafta da görünmeli.')),
+                Expanded(
+                    child: _bytes == null
+                        ? Center(
+                            child: _error == null
+                                ? const CircularProgressIndicator()
+                                : TextButton(
+                                    onPressed: _load, child: Text(_error!)))
+                        : Center(
+                            child: AspectRatio(
+                                aspectRatio: _ratio,
+                                child: RegionSelectionCanvas(
+                                  key: ValueKey(_selectionVersion),
+                                  onChanged: (value) =>
+                                      setState(() => _region = value),
+                                  child:
+                                      Image.memory(_bytes!, fit: BoxFit.fill),
+                                )))),
+                Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(children: [
+                      Text(valid
+                          ? 'Çerçeve hazır. İstersen tekrar çizerek değiştirebilirsin.'
+                          : _region == null
+                              ? 'Başlamak için fotoğrafın üzerinde sürükle.'
+                              : 'Alan çok küçük. Eşyanın tamamını içine al.'),
+                      TextButton(
+                          onPressed: _region == null
+                              ? null
+                              : () => setState(() {
+                                    _region = null;
+                                    _selectionVersion++;
+                                  }),
+                          child: const Text('Seçimi temizle')),
+                      SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                              onPressed: valid
+                                  ? () => Navigator.pop(context, {
+                                        'x': _region!.left,
+                                        'y': _region!.top,
+                                        'width': _region!.width,
+                                        'height': _region!.height,
+                                      })
+                                  : null,
+                              icon: const Icon(Icons.check),
+                              label: const Text('Bu alanla devam et'))),
+                    ])),
+              ]))),
     );
   }
 }

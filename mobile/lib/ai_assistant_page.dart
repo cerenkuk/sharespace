@@ -72,7 +72,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                           color:
                               Theme.of(context).colorScheme.onPrimaryContainer),
                       const SizedBox(width: 8),
-                      Text(
+                      Expanded(
+                          child: Text(
                         'İhtiyacını Doğal Dille Anlat',
                         style:
                             Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -81,7 +82,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                                       .colorScheme
                                       .onPrimaryContainer,
                                 ),
-                      ),
+                      )),
                     ],
                   ),
                   const SizedBox(height: 8),

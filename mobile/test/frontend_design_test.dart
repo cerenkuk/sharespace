@@ -79,9 +79,9 @@ void main() {
     expect(find.text('Gelen talepler'), findsOneWidget);
     tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Yapay zekâ asistanı'), -200,
+    await tester.scrollUntilVisible(find.text('YZ Asistanı'), -200,
         scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Yapay zekâ asistanı'));
+    await tester.tap(find.text('YZ Asistanı'));
     await tester.pumpAndSettle();
     expect(find.text('AI İhtiyaç Asistanı'), findsOneWidget);
     expect(tester.takeException(), isNull);
