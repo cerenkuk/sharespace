@@ -1,12 +1,13 @@
 name: sharespace_mobile
 description: ShareSpace mobile client.
 publish_to: none
-version: 0.2.3+5
+version: 0.2.4+6
 
 environment:
   sdk: ^3.5.0
 
 dependencies:
+  google_sign_in: ^7.2.0
   firebase_core: ^4.2.1
   firebase_messaging: ^16.0.4
   shared_preferences: ^2.3.3

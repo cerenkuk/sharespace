@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'admin_analytics_page.dart';
+import 'admin_test_payments_page.dart';
 import 'notification_page.dart';
 import '../services/api_client.dart';
 import 'package:flutter/material.dart';
@@ -324,164 +325,172 @@ class _CommunityHomeState extends State<CommunityHome> {
         ],
       );
 
-  Widget _admin() {
-    var page = 0;
-    return CommunityDataPage<Json>(
-      title: 'Yönetici paneli',
-      load: () => widget.api.object('admin?page=$page'),
-      content: (context, data, refresh) {
-        final stats = data['stats'] as Json;
-        final complaints = (data['complaints'] as List).cast<Json>();
-        return [
-          Text(
-              '${stats['users']} kullanıcı · ${stats['listings']} ilan · ${stats['rentals']} kiralama'),
-          Text(
-              '${stats['completedRentals']} tamamlanan kiralama · ${stats['openComplaints']} açık şikâyet'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry in {
-                'Toplam kullanıcı': stats['users'],
-                'Toplam ilan': stats['listings'],
-                'Toplam kiralama': stats['rentals'],
-                if (stats.containsKey('activeListings'))
-                  'Aktif ilan': stats['activeListings'],
-                if (stats.containsKey('inactiveListings'))
-                  'Pasif ilan': stats['inactiveListings'],
-              }.entries)
-                SizedBox(
-                  width: 160,
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(entry.key),
-                          Text('${entry.value}',
-                              style: Theme.of(context).textTheme.headlineSmall),
-                        ],
-                      ),
+  Widget _admin() => adminPanel(widget.api);
+}
+
+Widget adminPanel(CommunityApi api) {
+  var page = 0;
+  return CommunityDataPage<Json>(
+    title: 'Yönetici paneli',
+    load: () => api.object('admin?page=$page'),
+    content: (context, data, refresh) {
+      final stats = data['stats'] as Json;
+      final complaints = (data['complaints'] as List).cast<Json>();
+      return [
+        Text(
+            '${stats['users']} kullanıcı · ${stats['listings']} ilan · ${stats['rentals']} kiralama'),
+        Text(
+            '${stats['completedRentals']} tamamlanan kiralama · ${stats['openComplaints']} açık şikâyet'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final entry in {
+              'Toplam kullanıcı': stats['users'],
+              'Toplam ilan': stats['listings'],
+              'Toplam kiralama': stats['rentals'],
+              if (stats.containsKey('activeListings'))
+                'Aktif ilan': stats['activeListings'],
+              if (stats.containsKey('inactiveListings'))
+                'Pasif ilan': stats['inactiveListings'],
+            }.entries)
+              SizedBox(
+                width: 160,
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(entry.key),
+                        Text('${entry.value}',
+                            style: Theme.of(context).textTheme.headlineSmall),
+                      ],
                     ),
                   ),
                 ),
-            ],
-          ),
-          if (stats['rentalStatuses'] is List) ...[
-            const SizedBox(height: 12),
-            const Text('Kiralama durumları'),
-            for (final row in (stats['rentalStatuses'] as List).cast<Json>())
-              ListTile(
-                title: Text({
-                  'Pending': 'Onay bekliyor',
-                  'Approved': 'Onaylandı',
-                  'Active': 'Devam ediyor',
-                  'Completed': 'Tamamlandı',
-                  'Rejected': 'Reddedildi',
-                  'Cancelled': 'İptal edildi',
-                }[row['status']] ?? '${row['status']}'),
-                trailing: Text('${row['count']}'),
               ),
           ],
+        ),
+        if (stats['rentalStatuses'] is List) ...[
           const SizedBox(height: 12),
-          FilledButton.icon(
+          const Text('Kiralama durumları'),
+          for (final row in (stats['rentalStatuses'] as List).cast<Json>())
+            ListTile(
+              title: Text({
+                    'Pending': 'Onay bekliyor',
+                    'Approved': 'Onaylandı',
+                    'Active': 'Devam ediyor',
+                    'Completed': 'Tamamlandı',
+                    'Rejected': 'Reddedildi',
+                    'Cancelled': 'İptal edildi',
+                  }[row['status']] ??
+                  '${row['status']}'),
+              trailing: Text('${row['count']}'),
+            ),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AdminAnalyticsPage(api: api))),
+          icon: const Icon(Icons.bar_chart),
+          label: const Text('Günlük / aylık grafikler ve tarih filtresi'),
+        ),
+        const Text('Şikâyetler'),
+        OutlinedButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => AdminAnalyticsPage(api: widget.api))),
-            icon: const Icon(Icons.bar_chart),
-            label: const Text('Günlük / aylık grafikler ve tarih filtresi'),
+                builder: (_) => AdminTestPaymentsPage(api: api))),
+            icon: const Icon(Icons.science_outlined),
+            label: const Text('Test ödeme kayıtları ve iadeler')),
+        if (complaints.isEmpty)
+          const ListTile(title: Text('Bu sayfada şikâyet yok.')),
+        for (final row in complaints)
+          ListTile(
+            title: Text(row['description'] as String),
+            subtitle: Text(
+                '${_targetLabel(row['targetType'])} · ${_status(row['status'])}\n'
+                'Bildiren: ${row['reporterId']}\nHedef: ${row['targetId']}\n${row['resolution']}'),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () => communityForm(context,
+                title: 'Şikâyeti güncelle',
+                options: _statuses,
+                field: 'Çözüm açıklaması',
+                initialText: row['resolution'] as String,
+                initialSelection: row['status'] as String,
+                requiredText: false, submit: (status, resolution) {
+              if ((status == 'upheld' || status == 'dismissed') &&
+                  resolution.isEmpty) {
+                throw const CommunityException(
+                    'Karar için çözüm açıklaması girin.');
+              }
+              return api.request('admin/complaints/${row['id']}',
+                  method: 'PATCH',
+                  body: {'status': status, 'resolution': resolution});
+            }, saved: refresh),
           ),
-          const Text('Şikâyetler'),
-          if (complaints.isEmpty)
-            const ListTile(title: Text('Bu sayfada şikâyet yok.')),
-          for (final row in complaints)
-            ListTile(
-              title: Text(row['description'] as String),
-              subtitle: Text(
-                  '${_targetLabel(row['targetType'])} · ${_status(row['status'])}\n'
-                  'Bildiren: ${row['reporterId']}\nHedef: ${row['targetId']}\n${row['resolution']}'),
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () => communityForm(context,
-                  title: 'Şikâyeti güncelle',
-                  options: _statuses,
-                  field: 'Çözüm açıklaması',
-                  initialText: row['resolution'] as String,
-                  initialSelection: row['status'] as String,
-                  requiredText: false, submit: (status, resolution) {
-                if ((status == 'upheld' || status == 'dismissed') &&
-                    resolution.isEmpty) {
-                  throw const CommunityException(
-                      'Karar için çözüm açıklaması girin.');
-                }
-                return widget.api.request('admin/complaints/${row['id']}',
-                    method: 'PATCH',
-                    body: {'status': status, 'resolution': resolution});
-              }, saved: refresh),
-            ),
-          Row(children: [
-            if (page > 0)
-              TextButton(
-                  onPressed: () {
-                    page--;
-                    refresh();
-                  },
-                  child: const Text('Önceki')),
-            if (complaints.length == 50)
-              TextButton(
-                  onPressed: () {
-                    page++;
-                    refresh();
-                  },
-                  child: const Text('Sonraki')),
-          ]),
-          const Text('İlanlar'),
-          for (final listing in (data['listings'] as List).cast<Json>())
-            ListTile(
-              title: Text(listing['name'] as String),
-              subtitle: Text('Sahip: ${listing['ownerId']}'),
-              trailing: listing['removed'] == true
-                  ? const Text('Yayından kaldırıldı')
-                  : TextButton(
-                      child: const Text('Yayından kaldır'),
-                      onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (dialog) => AlertDialog(
-                                  title: const Text(
-                                      'İlan yayından kaldırılsın mı?'),
-                                  content: Text(listing['name'] as String),
-                                  actions: [
-                                    TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialog, false),
-                                        child: const Text('Vazgeç')),
-                                    FilledButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialog, true),
-                                        child: const Text('Kaldır')),
-                                  ],
-                                ));
-                        if (confirm == true && context.mounted) {
-                          await communityAction(context, () async {
-                            await widget.api.request(
-                                'admin/listings/${listing['id']}/remove',
-                                method: 'PUT');
-                            refresh();
-                          });
-                        }
-                      }),
-            ),
-          const Text('Kullanıcılar'),
-          for (final user in (data['users'] as List).cast<Json>())
-            ListTile(
-              title: Text(user['name'] as String),
-              subtitle: Text(user['id'] as String),
-              trailing: Text(user['isAdmin'] == true ? 'Yönetici' : 'Üye'),
-            ),
-        ];
-      },
-    );
-  }
+        Row(children: [
+          if (page > 0)
+            TextButton(
+                onPressed: () {
+                  page--;
+                  refresh();
+                },
+                child: const Text('Önceki')),
+          if (complaints.length == 50)
+            TextButton(
+                onPressed: () {
+                  page++;
+                  refresh();
+                },
+                child: const Text('Sonraki')),
+        ]),
+        const Text('İlanlar'),
+        for (final listing in (data['listings'] as List).cast<Json>())
+          ListTile(
+            title: Text(listing['name'] as String),
+            subtitle: Text('Sahip: ${listing['ownerId']}'),
+            trailing: listing['removed'] == true
+                ? const Text('Yayından kaldırıldı')
+                : TextButton(
+                    child: const Text('Yayından kaldır'),
+                    onPressed: () async {
+                      final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (dialog) => AlertDialog(
+                                title:
+                                    const Text('İlan yayından kaldırılsın mı?'),
+                                content: Text(listing['name'] as String),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dialog, false),
+                                      child: const Text('Vazgeç')),
+                                  FilledButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dialog, true),
+                                      child: const Text('Kaldır')),
+                                ],
+                              ));
+                      if (confirm == true && context.mounted) {
+                        await communityAction(context, () async {
+                          await api.request(
+                              'admin/listings/${listing['id']}/remove',
+                              method: 'PUT');
+                          refresh();
+                        });
+                      }
+                    }),
+          ),
+        const Text('Kullanıcılar'),
+        for (final user in (data['users'] as List).cast<Json>())
+          ListTile(
+            title: Text(user['name'] as String),
+            subtitle: Text(user['id'] as String),
+            trailing: Text(user['isAdmin'] == true ? 'Yönetici' : 'Üye'),
+          ),
+      ];
+    },
+  );
 }
 
 const _statuses = {

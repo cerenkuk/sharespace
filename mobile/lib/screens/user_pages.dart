@@ -1,3 +1,5 @@
+import '../design/password_input.dart';
+import 'change_password_page.dart';
 import '../design/space_avatar.dart';
 import '../community/community_api.dart';
 import '../community/notification_preferences_page.dart';
@@ -233,6 +235,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool saving = false;
   bool photoBusy = false;
   String? photoUrl;
+  bool googleLinked = false;
 
   @override
   void initState() {
@@ -247,8 +250,54 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       phoneController.text = profile.phone ?? '';
       bioController.text = profile.bio ?? '';
       photoUrl = profile.photoUrl;
+      googleLinked = profile.googleLinked;
     } finally {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _linkGoogle() async {
+    final password = TextEditingController();
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+                title: const Text('Google hesab?n? ba?la'),
+                content: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text(
+                      'Ayn? e-postaya sahip Google hesab?n? se?. ?nce mevcut ShareSpace ?ifreni do?rula.'),
+                  const SizedBox(height: 16),
+                  PasswordInput(
+                      controller: password, label: 'ShareSpace ?ifren'),
+                ])),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Vazge?')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Google hesab?n? se?'))
+                ]));
+    final currentPassword = password.text;
+    // The dialog owns its transition; dispose after that transition has completed.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    password.dispose();
+    if (confirmed != true || !mounted) return;
+    setState(() => photoBusy = true);
+    try {
+      await widget.api.linkGoogle(currentPassword);
+      if (mounted) {
+        setState(() => googleLinked = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Google hesab?n ba?land?.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', ''))));
+      }
+    } finally {
+      if (mounted) setState(() => photoBusy = false);
     }
   }
 
@@ -349,6 +398,26 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                           label: const Text('Kaldır')),
                   ],
                 ),
+                OutlinedButton.icon(
+                    onPressed: googleLinked || photoBusy ? null : _linkGoogle,
+                    icon: Icon(googleLinked
+                        ? Icons.link
+                        : Icons.account_circle_outlined),
+                    label: Text(
+                        googleLinked
+                            ? 'Google hesab? ba?l?'
+                            : 'Google hesab?m? ba?la',
+                        textAlign: TextAlign.center)),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) =>
+                                ChangePasswordPage(api: widget.api))),
+                    icon: const Icon(Icons.password_rounded),
+                    label: const Text('?ifremi de?i?tir')),
+                const SizedBox(height: 12),
                 TextField(
                     controller: nameController,
                     textCapitalization: TextCapitalization.words,

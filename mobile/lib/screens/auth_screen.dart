@@ -1,3 +1,4 @@
+import '../design/password_input.dart';
 import '../design/sharespace_logo.dart';
 import 'package:flutter/material.dart';
 
@@ -33,6 +34,26 @@ class _AuthScreenState extends State<AuthScreen> {
     passwordController.dispose();
     nameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _google() async {
+    if (isBusy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      isBusy = true;
+      errorMessage = null;
+    });
+    try {
+      await widget.api.signInWithGoogle();
+      if (mounted) widget.onSuccess();
+    } catch (error) {
+      if (mounted) {
+        setState(() =>
+            errorMessage = error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => isBusy = false);
+    }
   }
 
   Future<void> submit() async {
@@ -125,12 +146,14 @@ class _AuthScreenState extends State<AuthScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 12 : 24),
+            padding: EdgeInsets.all(
+                MediaQuery.sizeOf(context).width < 360 ? 12 : 24),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Container(
-                padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 16 : 24),
+                padding: EdgeInsets.all(
+                    MediaQuery.sizeOf(context).width < 360 ? 16 : 24),
                 decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: .65),
                     borderRadius: BorderRadius.circular(32),
@@ -193,16 +216,12 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
+                    PasswordInput(
                       controller: passwordController,
-                      obscureText: true,
+                      label: '?ifre',
+                      helper: 'En az 8 karakter; b?y?k/k???k harf ve rakam.',
+                      enabled: !isBusy,
                       onSubmitted: (_) => isBusy ? null : submit(),
-                      decoration: const InputDecoration(
-                        labelText: 'Şifre',
-                        helperText: 'En az 8 karakter; büyük/küçük harf ve rakam.',
-                        helperMaxLines: 3,
-                        prefixIcon: Icon(Icons.lock_outline),
-                      ),
                     ),
                     if (errorMessage != null)
                       Padding(
@@ -224,6 +243,12 @@ class _AuthScreenState extends State<AuthScreen> {
                                 : 'Giriş yap',
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                        onPressed: isBusy ? null : _google,
+                        icon: const Icon(Icons.account_circle_outlined),
+                        label: const Text('Google ile devam et',
+                            textAlign: TextAlign.center)),
                     TextButton(
                       onPressed: isBusy ? null : toggleMode,
                       child: Text(

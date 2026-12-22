@@ -80,7 +80,7 @@ try:
     binding = command(['docker','port',container,'5432/tcp']).stdout.decode().strip()
     CONFIG['port'] = int(binding.rsplit(':',1)[1])
     for attempt in range(60):
-        ready = command(['docker','exec',container,'pg_isready','-U',CONFIG['user']], expected=False)
+        ready = command(['docker','exec',container,'pg_isready','-h','127.0.0.1','-U',CONFIG['user']], expected=False)
         if ready.returncode == 0: break
         if attempt == 59: raise RuntimeError('PostgreSQL did not become ready')
         time.sleep(.5)
@@ -89,6 +89,11 @@ try:
     migrate('fresh')
     check(f'Blank PostgreSQL database applies all {MIGRATION_COUNT} migrations', sql('fresh', 'SELECT count(*) FROM "__EFMigrationsHistory";') == MIGRATION_COUNT)
     check('Canonical category seed contains 6 rows', sql('fresh', 'SELECT count(*) FROM "Categories";') == '6')
+    env = os.environ.copy()
+    env['SHARESPACE_TEST_POSTGRES'] = f"Host=127.0.0.1;Port={CONFIG['port']};Database=fresh;Username={CONFIG['user']};Password={CONFIG['password']}"
+    command(['dotnet', 'test', str(ROOT/'backend/tests/ShareSpace.Api.Tests/ShareSpace.Api.Tests.csproj'),
+             '--no-restore', '--filter', 'FullyQualifiedName~PostgresAnalyticsTests'], env=env)
+    check('Analytics day/month queries execute on PostgreSQL with UTC boundaries and refunds', True)
 
     migrate('upgrade', '20261106133000_ReservationOverlapGuard')
     sql('upgrade', f'''INSERT INTO "Reservations" ("Id","ItemId","RenterId","StartDate","EndDate","Status","CreatedAtUtc")
@@ -110,6 +115,26 @@ try:
     check('Community upgrade preserves users, listings, favorites, rentals and frozen prices', assert_state('upgrade'))
     migrate('upgrade')
     check('Repeated migration application is idempotent', assert_state('upgrade') and sql('upgrade', 'SELECT count(*) FROM "__EFMigrationsHistory";') == MIGRATION_COUNT)
+    sql('upgrade', f'''UPDATE "Users" SET "GoogleSubject"='fixture-google-subject' WHERE "Id"='{OWNER}';
+      DO $$ BEGIN BEGIN
+        UPDATE "Users" SET "GoogleSubject"='fixture-google-subject' WHERE "Id"='{RENTER}';
+        RAISE EXCEPTION 'Google subject uniqueness was not enforced';
+      EXCEPTION WHEN unique_violation THEN NULL; END; END $$;
+      INSERT INTO "TestPayment" ("Id","ReservationId","PayerId","RentalAmount","DepositAmount","Status","Scenario","CreatedAtUtc")
+      VALUES ('b0000000-0000-0000-0000-000000000001','{RENTAL}','{RENTER}',376.50,400,'Failed','decline',now()),
+             ('b0000000-0000-0000-0000-000000000002','{RENTAL}','{RENTER}',376.50,400,'Succeeded','success',now());
+      DO $$ BEGIN BEGIN
+        INSERT INTO "TestPayment" ("Id","ReservationId","PayerId","RentalAmount","DepositAmount","Status","Scenario","CreatedAtUtc")
+        VALUES ('b0000000-0000-0000-0000-000000000003','{RENTAL}','{RENTER}',376.50,400,'Succeeded','success',now());
+        RAISE EXCEPTION 'Duplicate completed payment was accepted';
+      EXCEPTION WHEN unique_violation THEN NULL; END; END $$;
+      UPDATE "TestPayment" SET "Status"='Refunded', "RefundedAtUtc"=now() WHERE "Status"='Succeeded';
+      DO $$ BEGIN BEGIN
+        INSERT INTO "TestPayment" ("Id","ReservationId","PayerId","RentalAmount","DepositAmount","Status","Scenario","CreatedAtUtc")
+        VALUES ('b0000000-0000-0000-0000-000000000004','{RENTAL}','{RENTER}',376.50,400,'Succeeded','success',now());
+        RAISE EXCEPTION 'Payment after refund was accepted';
+      EXCEPTION WHEN unique_violation THEN NULL; END; END $$;''')
+    check('Google identity and completed test payments are unique, including after refund', sql('upgrade', 'SELECT count(*) FROM "TestPayment";') == '2')
     sql('upgrade', f'''INSERT INTO "RefreshSessions" ("Id","UserId","TokenHash","ExpiresAt")
       VALUES ('a0000000-0000-0000-0000-000000000001','{OWNER}','fixture-refresh-hash',now()+interval '90 days');
       DO $$ BEGIN BEGIN

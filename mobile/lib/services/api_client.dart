@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_profile.dart';
+import 'google_identity_client.dart';
 
 class SessionExpiredException implements Exception {
   @override
@@ -14,12 +15,18 @@ class SessionExpiredException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({String? baseUrl, http.Client? client})
+  ApiClient(
+      {String? baseUrl,
+      http.Client? client,
+      Future<String> Function(String)? googleTokenProvider})
       : _client = client ?? http.Client(),
+        _googleTokenProvider =
+            googleTokenProvider ?? GoogleIdentityClient.token,
         baseUrl = baseUrl ??
             '${const String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:5125')}/api';
   final String baseUrl;
   final http.Client _client;
+  final Future<String> Function(String) _googleTokenProvider;
   static final Map<String, Future<void>> _refreshes = {};
   static int _authEpoch = 0;
 
@@ -103,7 +110,9 @@ class ApiClient {
           continue;
         }
         if (response.statusCode == 401) {
-          throw Exception('E-posta veya şifre hatalı.');
+          throw Exception(path == 'google'
+              ? 'Google kimliği doğrulanamadı. Tekrar dene.'
+              : 'E-posta veya şifre hatalı.');
         }
         if (response.statusCode != 200) throw Exception(_message(response));
         if (epoch == _authEpoch) {
@@ -127,6 +136,67 @@ class ApiClient {
   }
 
   String get serverBaseUrl => baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+  Future<String?> googleClientId() async {
+    final response = await _client
+        .get(Uri.parse('$baseUrl/auth/providers'))
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) {
+      throw Exception('Giriş seçenekleri yüklenemedi.');
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return data['googleEnabled'] == true
+        ? data['googleClientId'] as String?
+        : null;
+  }
+
+  Future<void> signInWithGoogle() async {
+    final id = await googleClientId();
+    if (id == null) {
+      throw Exception('Google giriş yapılandırması henüz tamamlanmadı.');
+    }
+    final token = await _googleTokenProvider(id);
+    await _authenticate('google', {'idToken': token});
+  }
+
+  Future<void> linkGoogle(String currentPassword) async {
+    final epoch = _authEpoch;
+    final id = await googleClientId();
+    if (id == null) {
+      throw Exception('Google giriş yapılandırması henüz tamamlanmadı.');
+    }
+    final token = await _googleTokenProvider(id);
+    if (epoch != _authEpoch) throw SessionExpiredException();
+    final response = await _client
+        .post(Uri.parse('$baseUrl/me/google'),
+            headers: await authorizationHeaders(),
+            body: jsonEncode(
+                {'idToken': token, 'currentPassword': currentPassword}))
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) throw Exception(_message(response));
+    if (epoch == _authEpoch) {
+      await _storeCredentials(
+          jsonDecode(response.body) as Map<String, dynamic>);
+    }
+  }
+
+  Future<void> changePassword(
+      String currentPassword, String newPassword) async {
+    final epoch = _authEpoch;
+    final response = await _client
+        .put(Uri.parse('$baseUrl/me/password'),
+            headers: await authorizationHeaders(),
+            body: jsonEncode({
+              'currentPassword': currentPassword,
+              'newPassword': newPassword
+            }))
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) throw Exception(_message(response));
+    if (epoch == _authEpoch) {
+      await _storeCredentials(
+          jsonDecode(response.body) as Map<String, dynamic>);
+    }
+  }
+
   Future<Map<String, String>> authorizationHeaders() async {
     await _renew();
     final p = await SharedPreferences.getInstance();
@@ -185,6 +255,7 @@ class ApiClient {
     await preferences.remove('push_enabled');
     await preferences.remove('token');
     await preferences.remove('account_id');
+    await GoogleIdentityClient.signOut();
   }
 
   Future<bool> hasSession() async {

@@ -1,3 +1,4 @@
+import '../design/password_input.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
@@ -98,10 +99,8 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
                 controller: token,
                 decoration: const InputDecoration(labelText: 'Yenileme kodu')),
             const SizedBox(height: 12),
-            TextField(
-                controller: password,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Yeni şifre')),
+            PasswordInput(
+                controller: password, label: 'Yeni ?ifre', enabled: !busy),
             const SizedBox(height: 12),
             FilledButton(
                 onPressed: busy ? null : reset,

@@ -44,6 +44,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ShareSpace.Api.Rentals.RentalVerificationService>();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddOptions<GoogleAuthOptions>().BindConfiguration("Google");
+builder.Services.AddScoped<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
 var jwt = builder.Configuration.GetSection("Jwt");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
@@ -101,6 +103,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapAuthEndpoints();
+app.MapGoogleAuth();
 
 app.MapControllers();
 app.MapHub<CommunityHub>("/hubs/community");

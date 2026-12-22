@@ -30,10 +30,13 @@ public sealed class ShareSpaceDbContext(DbContextOptions<ShareSpaceDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        ShareSpace.Api.Payments.TestPayment.Configure(modelBuilder);
         modelBuilder.Entity<RefreshSession>().HasIndex(x => x.TokenHash).IsUnique();
         modelBuilder.Entity<RefreshSession>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
         modelBuilder.Entity<RefreshSession>().HasIndex(x => x.UserId);
         modelBuilder.Entity<User>().HasIndex(x => x.Email).IsUnique();
+        modelBuilder.Entity<User>().Property(x => x.GoogleSubject).HasMaxLength(255);
+        modelBuilder.Entity<User>().HasIndex(x => x.GoogleSubject).IsUnique();
         modelBuilder.Entity<UserProfile>().HasKey(x => x.UserId);
         modelBuilder.Entity<User>().HasOne(x => x.Profile).WithOne(x => x.User).HasForeignKey<UserProfile>(x => x.UserId);
         modelBuilder.Entity<UserRole>().HasKey(x => new { x.UserId, x.Role });

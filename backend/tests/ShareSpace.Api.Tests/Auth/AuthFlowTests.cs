@@ -91,6 +91,9 @@ public sealed class SqliteCommunityModelCustomizer(ModelCustomizerDependencies d
     public override void Customize(ModelBuilder modelBuilder, DbContext context)
     {
         base.Customize(modelBuilder, context);
+        modelBuilder.Entity<ShareSpace.Api.Payments.TestPayment>().Property(x => x.CreatedAtUtc).HasConversion(x => x.UtcTicks, x => new DateTimeOffset(x, TimeSpan.Zero));
+        modelBuilder.Entity<ShareSpace.Api.Payments.TestPayment>().Property(x => x.RefundedAtUtc).HasConversion(x => x.HasValue ? x.Value.UtcTicks : (long?)null, x => x.HasValue ? new DateTimeOffset(x.Value, TimeSpan.Zero) : (DateTimeOffset?)null);
+
         modelBuilder.Entity<Message>().Property(x => x.CreatedAt).HasConversion(x => x.UtcTicks, x => new DateTimeOffset(x, TimeSpan.Zero));
         modelBuilder.Entity<Notification>().Property(x => x.CreatedAt).HasConversion(x => x.UtcTicks, x => new DateTimeOffset(x, TimeSpan.Zero));
         modelBuilder.Entity<Complaint>().Property(x => x.CreatedAt).HasConversion(x => x.UtcTicks, x => new DateTimeOffset(x, TimeSpan.Zero));

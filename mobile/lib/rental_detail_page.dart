@@ -5,6 +5,7 @@ import 'item_detail_page.dart';
 import 'item_api.dart';
 import 'services/api_client.dart';
 import 'share_ui.dart';
+import 'test_payment_page.dart';
 
 class RentalDetailPage extends StatefulWidget {
   const RentalDetailPage({required this.id, required this.session, super.key});
@@ -24,8 +25,9 @@ class _RentalDetailPageState extends State<RentalDetailPage> {
           IconButton(
               tooltip: 'Yenile',
               icon: const Icon(Icons.refresh),
-              onPressed: () =>
-                  setState(() => future = api.getReservation(widget.id)))
+              onPressed: () => setState(() {
+                    future = api.getReservation(widget.id);
+                  }))
         ]),
         body: FutureBuilder<Map<String, dynamic>>(
             future: future,
@@ -35,8 +37,9 @@ class _RentalDetailPageState extends State<RentalDetailPage> {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Text('Kiralama yüklenemedi.'),
                   TextButton(
-                      onPressed: () => setState(
-                          () => future = api.getReservation(widget.id)),
+                      onPressed: () => setState(() {
+                            future = api.getReservation(widget.id);
+                          }),
                       child: const Text('Tekrar dene'))
                 ]));
               }
@@ -80,6 +83,16 @@ class _RentalDetailPageState extends State<RentalDetailPage> {
                                   style: Theme.of(context).textTheme.bodySmall),
                             ]))),
                 const SizedBox(height: 16),
+                FilledButton.icon(
+                    icon: const Icon(Icons.credit_card_outlined),
+                    label: const Text('Test ödeme ve işlem geçmişi'),
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => TestPaymentPage(
+                                reservationId: widget.id,
+                                session: widget.session)))),
+                const SizedBox(height: 12),
                 FilledButton.icon(
                     icon: const Icon(Icons.fact_check_outlined),
                     label: const Text('Teslim, iade ve fotoğraflar'),

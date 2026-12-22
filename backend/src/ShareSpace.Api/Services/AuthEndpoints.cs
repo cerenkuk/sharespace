@@ -98,6 +98,28 @@ app.MapPost("/api/auth/reset-password", async (ResetPasswordRequest request, Sha
 });
 
 var secured = app.MapGroup("/api").RequireAuthorization();
+secured.MapPut("/me/password", async (ChangePasswordRequest request, ClaimsPrincipal principal, ShareSpaceDbContext db, IAuthService auth) =>
+{
+    var validation = ValidatePassword(request.NewPassword);
+    if (validation is not null) return Results.BadRequest(new { message = validation });
+    var id = UserId(principal);
+    var user = await db.Users.Include(x => x.Roles).SingleOrDefaultAsync(x => x.Id == id);
+    if (user is null) return Results.Unauthorized();
+    if (string.IsNullOrEmpty(request.CurrentPassword) || !auth.VerifyPassword(request.CurrentPassword, user.PasswordHash))
+        return Results.BadRequest(new { message = "Mevcut şifre doğru değil." });
+    if (request.CurrentPassword == request.NewPassword)
+        return Results.BadRequest(new { message = "Yeni şifren mevcut şifrenden farklı olmalı." });
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    user.PasswordHash = auth.HashPassword(request.NewPassword);
+    var now = DateTime.UtcNow;
+    await db.RefreshSessions.Where(x => x.UserId == id && x.RevokedAt == null)
+        .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now));
+    await db.PasswordResetTokens.Where(x => x.UserId == id && x.UsedAt == null)
+        .ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedAt, now));
+    var response = await SessionTokens.Issue(user, db, auth);
+    await transaction.CommitAsync();
+    return Results.Ok(response);
+});
 secured.MapGet("/me", async (ClaimsPrincipal principal, ShareSpaceDbContext db) =>
 {
     var userId = UserId(principal);
@@ -194,7 +216,7 @@ static string? ValidatePassword(string password)
 
 static Guid UserId(ClaimsPrincipal principal) => Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
 
-static object ToProfileResponse(User user) => new { user.Id, user.Email, user.Profile.FullName, user.Profile.Phone, user.Profile.Bio, user.Profile.PhotoUrl, Roles = user.Roles.Select(x => x.Role) };
+static object ToProfileResponse(User user) => new { user.Id, user.Email, user.Profile.FullName, user.Profile.Phone, user.Profile.Bio, user.Profile.PhotoUrl, GoogleLinked = user.GoogleSubject != null, Roles = user.Roles.Select(x => x.Role) };
 
 private static async Task DeleteProfilePhoto(string? url, IMediaStorage storage)
 {
@@ -227,6 +249,7 @@ record LoginRequest(string Email, string Password);
 record ForgotPasswordRequest(string Email);
 record ResetPasswordRequest(string Email, string Token, string NewPassword);
 record ProfileRequest(string FullName, string? Phone, string? Bio);
+record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 record AuthResponse(string Token, Guid UserId);
 
 }
