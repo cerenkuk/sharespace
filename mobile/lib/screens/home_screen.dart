@@ -767,8 +767,10 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
         const SizedBox(height: 12),
         Center(
             child: Text(profile?.fullName ?? '',
+                textAlign: TextAlign.center,
+                softWrap: true,
                 style: Theme.of(context).textTheme.titleLarge)),
-        Center(child: Text(profile?.email ?? '')),
+        Center(child: Text(profile?.email ?? '', textAlign: TextAlign.center, softWrap: true)),
         const SizedBox(height: 24),
         FilledButton.icon(
           onPressed: () => open(ProfileEditScreen(api: widget.api)),
