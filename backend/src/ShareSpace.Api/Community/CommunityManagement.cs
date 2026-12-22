@@ -71,7 +71,8 @@ public sealed class CommunityManagement(ShareSpaceDbContext db, CommunityDirecto
         return Ok(new
         {
             users = directory.Users,
-            listings = directory.Listings.Select(x => new { x.Id, x.Name, x.OwnerId, removed = removed.Contains(x.Id) }),
+            listings = await db.Items.AsNoTracking().OrderBy(x => x.Title).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, Name = x.Title, x.OwnerId, x.IsActive, removed = removed.Contains(x.Id) }).ToListAsync(ct),
             complaints = await complaints.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
                 .Skip(page * 50).Take(50).ToListAsync(ct),
             stats = new
@@ -84,7 +85,19 @@ public sealed class CommunityManagement(ShareSpaceDbContext db, CommunityDirecto
                 rentals = await db.Reservations.CountAsync(ct),
                 completedRentals = await db.Reservations.CountAsync(x => x.Status == ReservationStatus.Completed, ct),
                 openComplaints = await complaints.CountAsync(x => x.Status == "open" || x.Status == "reviewing", ct)
-            }
+            },
+            categoryDistribution = await db.Categories.AsNoTracking().OrderBy(c => c.Name)
+                .Select(c => new { c.Id, c.Name, count = db.Items.Count(i => i.CategoryId == c.Id) })
+                .ToListAsync(ct),
+            cityDistribution = await db.Items.AsNoTracking().GroupBy(i => i.City.Trim().ToLower())
+                .Select(g => new { city = g.Key, count = g.Count(),
+                    activeCount = g.Count(i => i.IsActive), inactiveCount = g.Count(i => !i.IsActive) })
+                .OrderByDescending(g => g.count).ThenBy(g => g.city).ToListAsync(ct),
+            popularListings = await db.Reservations.AsNoTracking()
+                .Where(r => r.Status == ReservationStatus.Completed).GroupBy(r => r.ItemId)
+                .Select(g => new { itemId = g.Key, count = g.Count() })
+                .Join(db.Items, r => r.itemId, i => i.Id, (r, i) => new { r.itemId, name = i.Title, r.count })
+                .OrderByDescending(x => x.count).ThenBy(x => x.name).Take(5).ToListAsync(ct)
         });
     }
 

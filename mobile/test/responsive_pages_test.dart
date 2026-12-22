@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:sharespace_mobile/community/admin_directory_page.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
@@ -12,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sharespace_mobile/design/space_design.dart';
 import 'package:sharespace_mobile/services/api_client.dart';
+import 'package:sharespace_mobile/models/user_profile.dart';
 import 'package:sharespace_mobile/item_api.dart';
 import 'package:sharespace_mobile/reservation_api.dart';
 import 'package:sharespace_mobile/screens/auth_screen.dart';
@@ -127,7 +129,7 @@ Future<http.Response> respond(http.Request r) async {
       'fullName': longName,
       'phone': '+905551234567',
       'bio': longText,
-      'roles': ['Admin'],
+      'roles': ['User'],
       'googleLinked': false
     });
   }
@@ -232,6 +234,37 @@ Future<http.Response> respond(http.Request r) async {
   }
   if (p.endsWith('/admin')) {
     return reply({
+      'popularListings': [
+        {'itemId': 'item', 'name': longTitle, 'count': 1234}
+      ],
+      'categoryDistribution': [
+        {'name': 'Elektronik & Projeksiyon', 'count': 3000},
+        {'name': 'Ev & Etkinlik', 'count': 2000},
+        {'name': 'Kamp & Outdoor', 'count': 1500},
+        {'name': 'Fotoğraf & Kamera', 'count': 800},
+        {'name': 'Spor & Hobi', 'count': 300},
+        {'name': 'El Aletleri & Tamirat', 'count': 54},
+      ],
+      'cityDistribution': [
+        {
+          'city': 'ankara',
+          'count': 3000,
+          'activeCount': 2800,
+          'inactiveCount': 200
+        },
+        {
+          'city': 'istanbul',
+          'count': 2500,
+          'activeCount': 2200,
+          'inactiveCount': 300
+        },
+        {
+          'city': 'erzurum',
+          'count': 2154,
+          'activeCount': 2000,
+          'inactiveCount': 154
+        },
+      ],
       'stats': {
         'users': 12345,
         'listings': 7654,
@@ -245,10 +278,12 @@ Future<http.Response> respond(http.Request r) async {
         ]
       },
       'users': [
-        {'id': 'me', 'name': longName, 'isAdmin': true}
+        {'id': 'me', 'name': longName, 'isAdmin': true},
+        {'id': 'owner', 'name': 'Eşya Sahibi', 'isAdmin': false}
       ],
       'listings': [
-        {'id': 'item', 'name': longTitle, 'ownerId': 'owner', 'removed': false}
+        {'id': 'item', 'name': longTitle, 'ownerId': 'owner', 'isActive': true, 'removed': false},
+        {'id': 'inactive-item', 'name': 'Pasif kamera', 'ownerId': 'owner', 'isActive': false, 'removed': false}
       ],
       'complaints': [
         {
@@ -357,6 +392,15 @@ class LayoutSession extends ApiClient {
   Future<List<String>> favorites() async => ['item'];
   @override
   Future<List<dynamic>> rentalHistory() async => [rental('Completed')];
+}
+
+class LayoutAdminSession extends LayoutSession {
+  @override
+  Future<UserProfile> me() async => const UserProfile(
+      id: 'me',
+      email: 'admin@example.invalid',
+      fullName: longName,
+      roles: ['User', 'Admin']);
 }
 
 class LayoutRentals extends ReservationApi {
@@ -485,6 +529,10 @@ void main() {
       'complaint-form',
       'sustainability',
       'admin',
+      'admin-home',
+      'admin-drawer',
+      'admin-listings',
+      'admin-users',
       'admin-charts',
       'admin-payments',
       'notifications',
@@ -509,7 +557,9 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        final session = LayoutSession();
+        final session = ['admin-home', 'admin-drawer'].contains(page)
+            ? LayoutAdminSession()
+            : LayoutSession();
         final items = ItemApi(session: session, client: MockClient(respond));
         final community = LayoutCommunity(session);
         final rentals = LayoutRentals();
@@ -544,8 +594,16 @@ void main() {
           'login' || 'register' => AuthScreen(api: session, onSuccess: () {}),
           'password-reset' => PasswordResetScreen(api: session),
           'change-password' => ChangePasswordPage(api: session),
-          'home' || 'drawer' || 'favorites' || 'profile' => home(),
+          'home' ||
+          'drawer' ||
+          'favorites' ||
+          'profile' ||
+          'admin-home' ||
+          'admin-drawer' =>
+            home(),
           'edit-profile' || 'google-link' => ProfileEditScreen(api: session),
+          'admin-listings' => AdminDirectoryPage(api: community, listings: true),
+          'admin-users' => AdminDirectoryPage(api: community, listings: false),
           'settings' => SettingsScreen(api: session, onLogout: () {}),
           'categories' => const CategoriesScreen(),
           'legacy-listings' => const UserListingsScreen(),
@@ -658,7 +716,7 @@ void main() {
           await tester.tap(find.text('Hesap oluştur'));
           await tester.pumpAndSettle();
         }
-        if (page == 'drawer' || page == 'favorites') {
+        if (page == 'drawer' || page == 'favorites' || page == 'admin-drawer') {
           await tester.tap(find.byTooltip('Open navigation menu'));
           await tester.pumpAndSettle();
           if (page == 'favorites') {
@@ -766,7 +824,7 @@ void main() {
                 w is Scrollable &&
                 (w.axisDirection == AxisDirection.down ||
                     w.axisDirection == AxisDirection.up));
-            if (page == 'drawer') {
+            if (page == 'drawer' || page == 'admin-drawer') {
               vertical =
                   find.descendant(of: find.byType(Drawer), matching: vertical);
             } else if (find.byType(AlertDialog).evaluate().isNotEmpty) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'community_api.dart';
+import 'admin_activity_charts.dart';
 
 class AdminAnalyticsPage extends StatefulWidget {
   const AdminAnalyticsPage({required this.api, super.key});
@@ -106,49 +107,14 @@ class _AdminAnalyticsPageState extends State<AdminAnalyticsPage> {
                           'testPaidAmount': 'Test ödeme tutarı (₺)',
                           'testRefundedAmount': 'Test iade tutarı (₺)'
                         }.entries)
-                          _chart(context, rows, metric.key, metric.value),
+                          AdminActivityChart(
+                              rows: rows,
+                              metric: metric.key,
+                              title: metric.value,
+                              interval: _interval),
                       ]);
                 }),
           ],
         )),
       );
-
-  Widget _chart(
-      BuildContext context, List<Json> rows, String key, String title) {
-    final maximum = rows.fold<num>(
-        0,
-        (value, row) =>
-            (row[key] as num? ?? 0) > value ? row[key] as num : value);
-    return Card(
-        child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(title, style: Theme.of(context).textTheme.titleLarge),
-                Text(
-                    'Toplam: ${rows.fold<num>(0, (sum, row) => sum + (row[key] as num? ?? 0))}'),
-                if (key.startsWith('test'))
-                  const Text(
-                      'Yalnızca test kayıtlarıdır; gerçek gelir değildir.'),
-                for (final row in rows)
-                  Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text('${row['date']}: ${row[key] ?? 0}'),
-                          Semantics(
-                              label: '${row['date']} $title: ${row[key]}',
-                              child: LinearProgressIndicator(
-                                value: maximum == 0
-                                    ? 0
-                                    : (row[key] as num? ?? 0) / maximum,
-                                minHeight: 8,
-                              )),
-                        ],
-                      )),
-              ],
-            )));
-  }
 }

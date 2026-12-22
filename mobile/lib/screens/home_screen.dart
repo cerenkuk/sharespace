@@ -105,6 +105,8 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
 
   int tab = 0;
   UserProfile? profile;
+  bool get _isAdmin => profile?.roles.contains('Admin') == true;
+  late final Widget _adminDashboard = adminPanel(_pushApi, embedded: true);
   List<String> favorites = [];
   final Map<String, Future<ItemDetailModel>> _favoriteDetails = {};
 
@@ -165,8 +167,11 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final body =
-        switch (tab) { 1 => _favorites(), 2 => _profile(), _ => _dashboard() };
+    final body = switch (tab) {
+      1 => _favorites(),
+      2 => _profile(),
+      _ => _isAdmin ? _adminDashboard : _dashboard()
+    };
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -295,6 +300,9 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
                 () => open(CreateItemPage(api: items))),
             _menu(Icons.forum_outlined, 'Güven ve iletişim',
                 () => open(CommunityEntry(session: widget.api))),
+            if (_isAdmin)
+              _menu(Icons.admin_panel_settings_outlined, 'Yönetici paneli',
+                  () => open(adminPanel(_pushApi))),
             _menu(Icons.history, 'Kiralama geçmişi',
                 () => open(RentalHistoryScreen(api: widget.api))),
             const Divider(height: 28),

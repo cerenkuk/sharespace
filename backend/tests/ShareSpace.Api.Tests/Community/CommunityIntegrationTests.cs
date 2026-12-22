@@ -314,6 +314,10 @@ public sealed class CommunityIntegrationTests
         w.Owner.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString());
         var admin = await w.Owner.GetFromJsonAsync<JsonElement>("/api/community/admin");
         Assert.Equal(3, admin.GetProperty("stats").GetProperty("users").GetInt32());
+        Assert.Equal(admin.GetProperty("stats").GetProperty("listings").GetInt32(),
+            admin.GetProperty("categoryDistribution").EnumerateArray().Sum(x => x.GetProperty("count").GetInt32()));
+        Assert.Equal(admin.GetProperty("stats").GetProperty("listings").GetInt32(),
+            admin.GetProperty("cityDistribution").EnumerateArray().Sum(x => x.GetProperty("count").GetInt32()));
         Assert.Equal(HttpStatusCode.NoContent, (await w.Owner.PutAsync($"/api/community/admin/listings/{w.Item}/remove", null)).StatusCode);
         Assert.Empty((await w.Renter.GetFromJsonAsync<JsonElement>("/api/items")).EnumerateArray());
         Assert.Equal(HttpStatusCode.BadRequest, (await w.Owner.PutAsJsonAsync($"/api/items/{w.Item}", w.ItemInput())).StatusCode);

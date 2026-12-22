@@ -4,6 +4,9 @@ import 'admin_test_payments_page.dart';
 import 'notification_page.dart';
 import '../services/api_client.dart';
 import 'package:flutter/material.dart';
+import 'admin_activity_charts.dart';
+import 'admin_distribution_charts.dart';
+import 'admin_directory_page.dart';
 
 import 'community_api.dart';
 import 'community_chat.dart';
@@ -328,11 +331,17 @@ class _CommunityHomeState extends State<CommunityHome> {
   Widget _admin() => adminPanel(widget.api);
 }
 
-Widget adminPanel(CommunityApi api) {
+Widget adminPanel(CommunityApi api, {bool embedded = false}) {
   var page = 0;
+  DateTime? refreshedAt;
   return CommunityDataPage<Json>(
+    embedded: embedded,
     title: 'Yönetici paneli',
-    load: () => api.object('admin?page=$page'),
+    load: () async {
+      final data = await api.object('admin?page=$page');
+      refreshedAt = DateTime.now();
+      return data;
+    },
     content: (context, data, refresh) {
       final stats = data['stats'] as Json;
       final complaints = (data['complaints'] as List).cast<Json>();
@@ -341,6 +350,46 @@ Widget adminPanel(CommunityApi api) {
             '${stats['users']} kullanıcı · ${stats['listings']} ilan · ${stats['rentals']} kiralama'),
         Text(
             '${stats['completedRentals']} tamamlanan kiralama · ${stats['openComplaints']} açık şikâyet'),
+        if (refreshedAt != null)
+          Text(
+              'Son yenileme: ${communityDate(context, refreshedAt!.toIso8601String())}'),
+        AdminDashboardCharts(api: api, key: ObjectKey(data)),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) =>
+                          AdminDirectoryPage(api: api, listings: true))),
+              icon: const Icon(Icons.inventory_2_outlined),
+              label: const Text('İlanları ara / yönet')),
+          OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) =>
+                          AdminDirectoryPage(api: api, listings: false))),
+              icon: const Icon(Icons.people_outline),
+              label: const Text('Kullanıcıları ara')),
+        ]),
+        if (data['categoryDistribution'] is List)
+          AdminCategoryChart(
+              rows: (data['categoryDistribution'] as List).cast<Json>()),
+        if (data['cityDistribution'] is List)
+          AdminCityChart(rows: (data['cityDistribution'] as List).cast<Json>()),
+        if (data['popularListings'] is List) ...[
+          const Text('En çok kiralanan ilanlar',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('Tamamlanmış kiralama sayısına göre ilk 5'),
+          if ((data['popularListings'] as List).isEmpty)
+            const Text('Henüz tamamlanmış kiralama yok.'),
+          for (final row in (data['popularListings'] as List).cast<Json>())
+            ListTile(
+                title: Text('${row['name']}'),
+                subtitle: Text('${row['count']} tamamlanmış kiralama')),
+        ],
+        Text(
+            'İşlem bekleyenler: ${(stats['rentalStatuses'] as List? ?? []).cast<Json>().where((r) => r['status'] == 'Pending').fold<int>(0, (sum, r) => sum + (r['count'] as int))} kiralama talebi · ${stats['openComplaints']} açık şikâyet'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -533,8 +582,10 @@ class CommunityDataPage<T> extends StatefulWidget {
       {required this.title,
       required this.load,
       required this.content,
+      this.embedded = false,
       super.key});
   final String title;
+  final bool embedded;
   final Future<T> Function() load;
   final List<Widget> Function(BuildContext, T, VoidCallback) content;
 
@@ -557,61 +608,77 @@ class _CommunityDataPageState<T> extends State<CommunityDataPage<T>> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.title), actions: [
-          IconButton(
-              tooltip: 'Yenile',
-              onPressed: _refresh,
-              icon: const Icon(Icons.refresh))
-        ]),
-        body: FutureBuilder<T>(
-          future: _data,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                  child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(communityError(snapshot.error!)),
-                  TextButton(
-                      onPressed: _refresh, child: const Text('Tekrar dene'))
-                ],
-              ));
-            }
-            return RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                children: widget
-                    .content(context, snapshot.requireData, _refresh)
-                    .map((child) => Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 7, horizontal: 4),
-                          decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: .87),
-                              borderRadius: BorderRadius.circular(22),
-                              border:
-                                  Border.all(color: const Color(0xffcec0e4)),
-                              boxShadow: [
-                                BoxShadow(
-                                    color: const Color(0xff685486)
-                                        .withValues(alpha: .06),
-                                    blurRadius: 16,
-                                    offset: const Offset(0, 5))
-                              ]),
-                          child:
-                              Material(color: Colors.transparent, child: child),
-                        ))
-                    .toList(),
-              ),
-            );
-          },
-        ),
+  Widget build(BuildContext context) => widget.embedded
+      ? Column(children: [
+          Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+              child: Row(children: [
+                Expanded(
+                    child: Text(widget.title,
+                        style: Theme.of(context).textTheme.headlineSmall)),
+                IconButton(
+                    tooltip: 'Yönetimi yenile',
+                    onPressed: _refresh,
+                    icon: const Icon(Icons.refresh)),
+              ])),
+          Expanded(child: _body()),
+        ])
+      : Scaffold(
+          appBar: AppBar(title: Text(widget.title), actions: [
+            IconButton(
+                tooltip: 'Yenile',
+                onPressed: _refresh,
+                icon: const Icon(Icons.refresh))
+          ]),
+          body: _body(),
+        );
+
+  Widget _body() => FutureBuilder<T>(
+        future: _data,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+                child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(communityError(snapshot.error!)),
+                TextButton(
+                    onPressed: _refresh, child: const Text('Tekrar dene'))
+              ],
+            ));
+          }
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: widget
+                  .content(context, snapshot.requireData, _refresh)
+                  .map((child) => Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 7, horizontal: 4),
+                        decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .87),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: const Color(0xffcec0e4)),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: const Color(0xff685486)
+                                      .withValues(alpha: .06),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 5))
+                            ]),
+                        child:
+                            Material(color: Colors.transparent, child: child),
+                      ))
+                  .toList(),
+            ),
+          );
+        },
       );
 }
 
