@@ -59,13 +59,23 @@ public sealed class ItemIntegrationTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PutAsJsonAsync($"/api/items/{id}", Input())).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.DeleteAsync($"/api/items/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync("/api/items/mine")).StatusCode);
+        var paused = await Create(owner, Input("Pasif ama silinmemiş"));
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/items/{paused}", Input(active: false))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/items/{id}")).StatusCode);
         Assert.Empty((await guest.GetFromJsonAsync<JsonElement>("/api/items")).EnumerateArray());
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/items/{id}")).StatusCode);
         var own = await owner.GetFromJsonAsync<JsonElement>("/api/items/mine");
-        Assert.False(Assert.Single(own.EnumerateArray()).GetProperty("isActive").GetBoolean());
-        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/items/{id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/items/{id}", Input())).StatusCode);
+        var pausedRow = Assert.Single(own.EnumerateArray());
+        Assert.Equal(paused, pausedRow.GetProperty("id").GetGuid());
+        Assert.False(pausedRow.GetProperty("isActive").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/items/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PutAsJsonAsync($"/api/items/{id}", Input())).StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
+            Assert.NotNull((await db.Items.SingleAsync(x => x.Id == id)).DeletedAtUtc);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/items/{paused}", Input())).StatusCode);
         Assert.Single((await guest.GetFromJsonAsync<JsonElement>("/api/items")).EnumerateArray());
     }
     [Fact]

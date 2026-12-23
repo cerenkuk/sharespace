@@ -25,7 +25,7 @@ public sealed class ItemsController(ItemService itemService, IWebHostEnvironment
     public async Task<IActionResult> SetLocation(Guid id, LocationInput input, CancellationToken ct)
     {
         if (input.Latitude.HasValue != input.Longitude.HasValue) return BadRequest();
-        var item = await db.Items.SingleOrDefaultAsync(x => x.Id == id && x.OwnerId == Actor, ct);
+        var item = await db.Items.SingleOrDefaultAsync(x => x.Id == id && x.OwnerId == Actor && x.DeletedAtUtc == null, ct);
         if (item is null) return NotFound();
         try { (item.Latitude, item.Longitude) = ApproximateLocation.Cell(input.Latitude, input.Longitude); }
         catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
@@ -166,7 +166,7 @@ public sealed class ItemsController(ItemService itemService, IWebHostEnvironment
     {
         if (storageName != Path.GetFileName(storageName)) return NotFound();
         var actor = OptionalActor;
-        if (!await db.ItemImages.AnyAsync(x => x.StorageName == storageName && x.Item != null && (x.Item.IsActive || x.Item.OwnerId == actor), ct)) return NotFound();
+        if (!await db.ItemImages.AnyAsync(x => x.StorageName == storageName && x.Item != null && x.Item.DeletedAtUtc == null && (x.Item.IsActive || x.Item.OwnerId == actor), ct)) return NotFound();
         var safeName = Path.GetFileName(storageName);
         var data = await storage.ReadAsync("items/" + safeName, ct);
         if (data is null) return NotFound();

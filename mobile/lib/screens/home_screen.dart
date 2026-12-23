@@ -43,6 +43,7 @@ class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
   late final CommunityApi _pushApi =
       widget.communityApi ?? CommunityApi(session: widget.api);
   late final CommunityPush _push = CommunityPush(_pushApi, () {
+    if (mounted) unawaited(_refreshBadges());
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Yeni bildiriminiz var.')));

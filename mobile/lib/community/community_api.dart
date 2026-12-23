@@ -29,14 +29,27 @@ class CommunityApi {
   final http.Client _client;
   final _pendingReads = <String, ({Json? body, String? userId})>{};
   Timer? _readRetry;
+  Timer? _closeDeadline;
   bool _flushingReads = false;
   bool _closed = false;
   Future<Map<String, String>> _headers() => _session.authorizationHeaders();
   void close() {
     _closed = true;
     _readRetry?.cancel();
+    _closeDeadline?.cancel();
     _pendingReads.clear();
     _client.close();
+  }
+
+  // A chat opened from an item has its own client. Let a pending read finish
+  // even after the route closes, with a bounded lifetime if the API is offline.
+  void closeAfterPendingReads() {
+    if (_closed) return;
+    if (_pendingReads.isEmpty) {
+      close();
+    } else {
+      _closeDeadline ??= Timer(const Duration(seconds: 30), close);
+    }
   }
 
   Future<void> markConversationRead(String conversationId, String messageId,
@@ -93,7 +106,9 @@ class CommunityApi {
     } finally {
       _flushingReads = false;
     }
-    if (!_closed && _pendingReads.isNotEmpty) {
+    if (_closeDeadline != null && _pendingReads.isEmpty) {
+      close();
+    } else if (!_closed && _pendingReads.isNotEmpty) {
       _readRetry = Timer(const Duration(seconds: 2), _flushReads);
     }
   }

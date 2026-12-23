@@ -396,6 +396,9 @@ namespace ShareSpace.Api.Persistence.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("DepositAmount")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");

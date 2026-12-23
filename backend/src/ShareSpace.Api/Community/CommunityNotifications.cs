@@ -115,8 +115,15 @@ public sealed class CommunityNotifications(ShareSpaceDbContext db, TimeProvider 
     [HttpGet("notifications/unread")]
     public async Task<IActionResult> Unread(CancellationToken ct)
     {
-        var rows = db.Set<Notification>().Where(x => x.RecipientId == Actor && x.ReadAt == null);
-        return Ok(new { total = await rows.CountAsync(ct), messages = await rows.CountAsync(x => x.Kind == "message", ct) });
+        var actor = Actor;
+        var rows = db.Set<Notification>().Where(x => x.RecipientId == actor && x.ReadAt == null);
+        var conversationIds = (await CommunityMessaging.ForUser(db.Set<Conversation>(), actor)
+            .Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        var messageKeys = await rows.Where(x => x.Kind == "message")
+            .Select(x => x.EventKey).ToListAsync(ct);
+        var messages = messageKeys.Count(key =>
+            NotificationTarget.Parse(key).ConversationId is Guid id && conversationIds.Contains(id));
+        return Ok(new { total = messageKeys.Count + await rows.CountAsync(x => x.Kind != "message", ct), messages });
     }
 
     [HttpPut("notifications/{id:guid}/read")]

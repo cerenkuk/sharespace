@@ -83,6 +83,10 @@ class _MyItemsPageState extends State<MyItemsPage> {
     try {
       await _api.deleteItem(item.id);
       if (!mounted) return;
+      setState(() => _myItems = [
+            for (final entry in _myItems)
+              if (entry.id != item.id) entry,
+          ]);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${item.title}" ilanı silindi.')),
       );

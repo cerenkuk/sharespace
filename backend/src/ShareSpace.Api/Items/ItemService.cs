@@ -52,7 +52,7 @@ public sealed class ItemService(
 
     public async Task<ItemDetailDto?> UpdateItemAsync(Guid id, Guid actorId, UpdateItemRequest req, CancellationToken ct = default)
     {
-        var item = await db.Items.FirstOrDefaultAsync(i => i.Id == id && i.OwnerId == actorId, ct);
+        var item = await db.Items.FirstOrDefaultAsync(i => i.Id == id && i.OwnerId == actorId && i.DeletedAtUtc == null, ct);
         if (item is null) return null;
 
         await ValidateItemAsync(req.CategoryId, req.Title, req.DailyPrice, req.DepositAmount, req.AgeInMonths, req.Latitude, req.Longitude, ct);
@@ -81,9 +81,11 @@ public sealed class ItemService(
     {
         var item = await db.Items.FirstOrDefaultAsync(i => i.Id == id && i.OwnerId == actorId, ct);
         if (item is null) return false;
+        if (item.DeletedAtUtc.HasValue) return true;
 
         item.IsActive = false;
         item.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        item.DeletedAtUtc = item.UpdatedAtUtc;
         await db.SaveChangesAsync(ct);
         return true;
     }
@@ -97,7 +99,7 @@ public sealed class ItemService(
             .Include(i => i.Availabilities)
             .FirstOrDefaultAsync(i => i.Id == id, ct);
 
-        if (item is null) return null;
+        if (item is null || item.DeletedAtUtc.HasValue) return null;
         var moderated = await db.Set<ListingModeration>().AnyAsync(x => x.Id == item.Id, ct);
         if ((!item.IsActive || moderated) && item.OwnerId != actorId) return null;
         var bookingStatus = !item.IsActive ? "inactive" : moderated ? "moderated" : !actorId.HasValue ? "loginRequired" : item.OwnerId == actorId.Value ? "owner" : "available";
@@ -148,6 +150,7 @@ public sealed class ItemService(
             .AsNoTracking()
             .Include(i => i.Category)
             .Include(i => i.Images)
+            .Where(i => i.DeletedAtUtc == null)
             .Where(i => ownerId.HasValue ? i.OwnerId == ownerId.Value : i.IsActive && !db.Set<ListingModeration>().Any(m => m.Id == i.Id));
 
         if (q.CategoryId.HasValue && q.CategoryId.Value != Guid.Empty)
@@ -245,7 +248,7 @@ public sealed class ItemService(
 
     public async Task<IReadOnlyList<ItemImageDto>> UploadImagesAsync(Guid itemId, Guid actorId, IFormFileCollection files, CancellationToken ct = default)
     {
-        var item = await db.Items.Include(i => i.Images).FirstOrDefaultAsync(i => i.Id == itemId && i.OwnerId == actorId, ct)
+        var item = await db.Items.Include(i => i.Images).FirstOrDefaultAsync(i => i.Id == itemId && i.OwnerId == actorId && i.DeletedAtUtc == null, ct)
             ?? throw new KeyNotFoundException("İlan bulunamadı.");
 
         if (files.Count == 0 || files.Count > 5)

@@ -113,7 +113,7 @@ void main() {
     });
   }
   setUp(() => SharedPreferences.setMockInitialValues({'token': 'test'}));
-  testWidgets('read acknowledgement retries after leaving the chat page',
+  testWidgets('read acknowledgement retries when the listing chat closes',
       (tester) async {
     var writes = 0;
     final api = ReadRetryApi(MockClient((r) async {
@@ -136,6 +136,7 @@ void main() {
     expect(writes, 1);
     await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: Text('Sohbet listesi'))));
+    api.closeAfterPendingReads();
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();

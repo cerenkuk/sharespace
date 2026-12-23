@@ -114,6 +114,9 @@ public sealed class CommunityIntegrationTests
         using (var scope = w.Factory.Services.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<ShareSpaceDbContext>();
             var target = await db.Set<Message>().SingleAsync(x => x.Id == messageId);
+            db.Add(new Notification { RecipientId = w.RenterId, Kind = "message", Title = "Eski bildirim" });
+            db.Add(new Notification { RecipientId = w.RenterId, Kind = "message", Title = "Sohbeti olmayan bildirim",
+                EventKey = $"conversation:{Guid.NewGuid()}:{Guid.NewGuid()}" });
             for (var i = 1; i <= 60; i++) db.Add(new Message { ConversationId = conversation, SenderId = w.OwnerId, Body = $"Sonraki {i}", CreatedAt = target.CreatedAt.AddSeconds(i) });
             await db.SaveChangesAsync();
         }
@@ -125,7 +128,9 @@ public sealed class CommunityIntegrationTests
         Assert.Equal(HttpStatusCode.NotFound, (await w.Stranger.GetAsync($"/api/community/conversations/{conversation}/messages?aroundId={messageId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await w.Stranger.PutAsJsonAsync($"/api/community/conversations/{conversation}/read", new { lastMessageId = messageId })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await w.Renter.PutAsJsonAsync($"/api/community/conversations/{conversation}/read", new { lastMessageId = messageId })).StatusCode);
-        Assert.Equal(0, (await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications/unread")).GetProperty("messages").GetInt32());
+        var unread = await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications/unread");
+        Assert.Equal(0, unread.GetProperty("messages").GetInt32());
+        Assert.Equal(2, unread.GetProperty("total").GetInt32());
         var rental = await w.Reserve();
         var rentalRows = await w.Renter.GetFromJsonAsync<JsonElement>("/api/community/notifications");
         Assert.Contains(rentalRows.EnumerateArray(), x => x.GetProperty("reservationId").ValueKind == JsonValueKind.String && x.GetProperty("reservationId").GetGuid() == rental);

@@ -103,7 +103,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
             const SnackBar(content: Text('Sohbet açılamadı. Tekrar dene.')));
       }
     } finally {
-      community.close();
+      community.closeAfterPendingReads();
       if (mounted) setState(() => _chatBusy = false);
     }
   }
