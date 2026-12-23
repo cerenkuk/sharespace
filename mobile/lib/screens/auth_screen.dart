@@ -1,3 +1,5 @@
+import '../design/password_input.dart';
+import '../design/sharespace_logo.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
@@ -32,6 +34,26 @@ class _AuthScreenState extends State<AuthScreen> {
     passwordController.dispose();
     nameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _google() async {
+    if (isBusy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      isBusy = true;
+      errorMessage = null;
+    });
+    try {
+      await widget.api.signInWithGoogle();
+      if (mounted) widget.onSuccess();
+    } catch (error) {
+      if (mounted) {
+        setState(() =>
+            errorMessage = error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => isBusy = false);
+    }
   }
 
   Future<void> submit() async {
@@ -124,106 +146,123 @@ class _AuthScreenState extends State<AuthScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(
+                MediaQuery.sizeOf(context).width < 360 ? 12 : 24),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(
-                    Icons.home_work_rounded,
-                    size: 68,
-                    color: Color(0xff216b52),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'ShareSpace',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+              child: Container(
+                padding: EdgeInsets.all(
+                    MediaQuery.sizeOf(context).width < 360 ? 16 : 24),
+                decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .65),
+                    borderRadius: BorderRadius.circular(32),
+                    border:
+                        Border.all(color: Colors.white.withValues(alpha: .8))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: ShareSpaceLogo(width: 160, height: 98)),
+                    const SizedBox(height: 12),
+                    Text(
+                      'ShareSpace',
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    Text(
+                      isRegisterMode
+                          ? 'Yeni hesap oluştur'
+                          : 'Hesabına giriş yap',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Daha az satın al, daha çok paylaş.',
+                        textAlign: TextAlign.center),
+                    const SizedBox(height: 28),
+                    if (isRegisterMode) ...[
+                      TextField(
+                        controller: nameController,
+                        textCapitalization: TextCapitalization.words,
+                        keyboardType: TextInputType.text,
+                        autocorrect: true,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Ad soyad',
+                          prefixIcon: Icon(Icons.person_outline),
                         ),
-                  ),
-                  Text(
-                    isRegisterMode
-                        ? 'Yeni hesap oluştur'
-                        : 'Hesabına giriş yap',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 28),
-                  if (isRegisterMode) ...[
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
-                      controller: nameController,
-                      textCapitalization: TextCapitalization.words,
+                      controller: emailController,
+                      // Text input keeps the Turkish keyboard available on the
+                      // emulator. The suffix button makes @ available even when
+                      // the emulator keyboard layout hides the symbol.
                       keyboardType: TextInputType.text,
-                      autocorrect: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Ad soyad',
-                        prefixIcon: Icon(Icons.person_outline),
+                      decoration: InputDecoration(
+                        labelText: 'E-posta',
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        suffixIcon: IconButton(
+                          onPressed: insertAtSymbol,
+                          tooltip: '@ ekle',
+                          icon: const Icon(Icons.alternate_email),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    controller: emailController,
-                    // Text input keeps the Turkish keyboard available on the
-                    // emulator. The suffix button makes @ available even when
-                    // the emulator keyboard layout hides the symbol.
-                    keyboardType: TextInputType.text,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: 'E-posta',
-                      prefixIcon: const Icon(Icons.email_outlined),
-                      suffixIcon: IconButton(
-                        onPressed: insertAtSymbol,
-                        tooltip: '@ ekle',
-                        icon: const Icon(Icons.alternate_email),
+                    PasswordInput(
+                      controller: passwordController,
+                      label: 'Şifre',
+                      helper: 'En az 8 karakter; büyük/küçük harf ve rakam.',
+                      enabled: !isBusy,
+                      onSubmitted: (_) => isBusy ? null : submit(),
+                    ),
+                    if (errorMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          errorMessage!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: passwordController,
-                    obscureText: true,
-                    onSubmitted: (_) => isBusy ? null : submit(),
-                    decoration: const InputDecoration(
-                      labelText: 'Şifre (en az 8 karakter)',
-                      prefixIcon: Icon(Icons.lock_outline),
-                    ),
-                  ),
-                  if (errorMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: isBusy ? null : submit,
                       child: Text(
-                        errorMessage!,
-                        style: const TextStyle(color: Colors.red),
+                        textAlign: TextAlign.center,
+                        isBusy
+                            ? 'Bekleyin...'
+                            : isRegisterMode
+                                ? 'Kayıt ol'
+                                : 'Giriş yap',
                       ),
                     ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: isBusy ? null : submit,
-                    child: Text(
-                      isBusy
-                          ? 'Bekleyin...'
-                          : isRegisterMode
-                              ? 'Kayıt ol'
-                              : 'Giriş yap',
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: isBusy ? null : toggleMode,
-                    child: Text(
-                      isRegisterMode ? 'Zaten hesabım var' : 'Hesap oluştur',
-                    ),
-                  ),
-                  if (!isRegisterMode)
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                        onPressed: isBusy ? null : _google,
+                        icon: const Icon(Icons.account_circle_outlined),
+                        label: const Text('Google ile devam et',
+                            textAlign: TextAlign.center)),
                     TextButton(
-                      onPressed: isBusy ? null : showPasswordResetInfo,
-                      child: const Text('Şifremi unuttum'),
+                      onPressed: isBusy ? null : toggleMode,
+                      child: Text(
+                        textAlign: TextAlign.center,
+                        isRegisterMode ? 'Zaten hesabım var' : 'Hesap oluştur',
+                      ),
                     ),
-                ],
+                    if (!isRegisterMode)
+                      TextButton(
+                        onPressed: isBusy ? null : showPasswordResetInfo,
+                        child: const Text('Şifremi unuttum'),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

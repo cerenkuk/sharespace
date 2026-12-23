@@ -1,3 +1,10 @@
+import '../design/password_input.dart';
+import 'change_password_page.dart';
+import '../design/space_avatar.dart';
+import '../community/community_api.dart';
+import '../community/notification_preferences_page.dart';
+import '../rental_detail_page.dart';
+import '../share_ui.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -134,8 +141,14 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
                   leading: const Icon(Icons.inventory_2_outlined),
                   title: Text(item['itemTitle']?.toString() ?? 'İlan'),
                   subtitle: Text(
-                      '${item['startDate'] ?? '-'} - ${item['endDate'] ?? '-'}'),
-                  trailing: Text(item['status']?.toString() ?? ''),
+                      '${friendlyDate(item['startDate'])} – ${friendlyDate(item['endDate'])}\n${rentalStatusLabel(item['status']?.toString() ?? '')}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  isThreeLine: true,
+                  onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => RentalDetailPage(
+                              id: item['id'] as String, session: widget.api))),
                 ),
               );
             },
@@ -173,6 +186,23 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           Card(
+              child: ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: const Text('Bildirim tercihleri'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final community = CommunityApi(session: api);
+                    try {
+                      await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  NotificationPreferencesPage(api: community)));
+                    } finally {
+                      community.close();
+                    }
+                  })),
+          Card(
             child: ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Çıkış yap'),
@@ -205,6 +235,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool saving = false;
   bool photoBusy = false;
   String? photoUrl;
+  bool googleLinked = false;
 
   @override
   void initState() {
@@ -219,8 +250,54 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       phoneController.text = profile.phone ?? '';
       bioController.text = profile.bio ?? '';
       photoUrl = profile.photoUrl;
+      googleLinked = profile.googleLinked;
     } finally {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _linkGoogle() async {
+    final password = TextEditingController();
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+                title: const Text('Google hesabını bağla'),
+                content: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text(
+                      'Aynı e-postaya sahip Google hesabını seç. Önce mevcut ShareSpace şifreni doğrula.'),
+                  const SizedBox(height: 16),
+                  PasswordInput(
+                      controller: password, label: 'ShareSpace şifren'),
+                ])),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Vazgeç')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Google hesabını seç'))
+                ]));
+    final currentPassword = password.text;
+    // The dialog owns its transition; dispose after that transition has completed.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    password.dispose();
+    if (confirmed != true || !mounted) return;
+    setState(() => photoBusy = true);
+    try {
+      await widget.api.linkGoogle(currentPassword);
+      if (mounted) {
+        setState(() => googleLinked = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Google hesabın bağlandı.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', ''))));
+      }
+    } finally {
+      if (mounted) setState(() => photoBusy = false);
     }
   }
 
@@ -298,19 +375,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               padding: const EdgeInsets.all(20),
               children: [
                 Center(
-                  child: CircleAvatar(
-                    radius: 48,
-                    backgroundImage: photoUrl == null
-                        ? null
-                        : NetworkImage(widget.api.resolvePhotoUrl(photoUrl)),
-                    child: photoUrl == null
-                        ? const Icon(Icons.person, size: 48)
-                        : null,
-                  ),
+                  child: SpaceAvatar(
+                      radius: 48,
+                      url: photoUrl?.isNotEmpty == true
+                          ? widget.api.resolvePhotoUrl(photoUrl)
+                          : null),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     TextButton.icon(
                         onPressed: photoBusy ? null : _pickPhoto,
@@ -323,6 +398,26 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                           label: const Text('Kaldır')),
                   ],
                 ),
+                OutlinedButton.icon(
+                    onPressed: googleLinked || photoBusy ? null : _linkGoogle,
+                    icon: Icon(googleLinked
+                        ? Icons.link
+                        : Icons.account_circle_outlined),
+                    label: Text(
+                        googleLinked
+                            ? 'Google hesabı bağlı'
+                            : 'Google hesabımı bağla',
+                        textAlign: TextAlign.center)),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) =>
+                                ChangePasswordPage(api: widget.api))),
+                    icon: const Icon(Icons.password_rounded),
+                    label: const Text('Şifremi değiştir')),
+                const SizedBox(height: 12),
                 TextField(
                     controller: nameController,
                     textCapitalization: TextCapitalization.words,
@@ -358,7 +453,8 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+          child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -372,7 +468,7 @@ class _EmptyState extends StatelessWidget {
             Text(message, textAlign: TextAlign.center),
           ],
         ),
-      ),
+      )),
     );
   }
 }

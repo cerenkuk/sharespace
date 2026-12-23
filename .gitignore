@@ -1,9 +1,6 @@
-# Android/Gradle generated files
+# Original shared repository rules
 .gradle/
-build/
 .kotlin/
-local.properties
-*.log
 captures/
 .externalNativeBuild/
 .cxx/
@@ -11,7 +8,6 @@ captures/
 *.apk
 output-metadata.json
 *.iml
-.idea/
 misc.xml
 deploymentTargetDropDown.xml
 render.experimental.xml
@@ -19,40 +15,24 @@ render.experimental.xml
 *.keystore
 google-services.json
 *.hprof
+*.log
 
-# Local tooling and caches
-.dotnet-home/
-appdata/
-tmp/
-.vs/
-
-# Flutter/Dart generated files
-mobile/.dart_tool/
-mobile/.packages
-mobile/.pub-cache/
-mobile/build/
-mobile/.localappdata/
-mobile/.appdata/
-mobile/android/.gradle/
-mobile/android/local.properties
-mobile/windows/flutter/ephemeral/
-
-# .NET generated files
-ShareSpace.Api/bin/
-ShareSpace.Api/obj/
-
-# Local databases and user-uploaded files
-ShareSpace.Api/*.db
-ShareSpace.Api/*.db-shm
-ShareSpace.Api/*.db-wal
-ShareSpace.Api/db-backup/
-ShareSpace.Api/wwwroot/uploads/
-
-# Local secrets/config overrides
-ShareSpace.Api/appsettings.Local.json
-
-# OS/editor files
-.DS_Store
-Thumbs.db
+**/bin/
+**/obj/
+.dart_tool/
+.flutter-plugins*
+.idea/
+.vscode/
+build/
 *.user
 *.suo
+local.properties
+.env
+uploads/
+*.db
+*.db-shm
+*.db-wal
+**/__pycache__/
+**/.venv/
+**/TestResults/
+**/private-photos/

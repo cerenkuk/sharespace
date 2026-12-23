@@ -1,0 +1,1 @@
+﻿namespace ShareSpace.Api.Items; public sealed class ItemAvailability { public Guid Id { get; set; } = Guid.NewGuid(); public Guid ItemId { get; set; } public Item? Item { get; set; } public DateOnly StartDate { get; set; } public DateOnly EndDate { get; set; } public bool IsBlocked { get; set; } public string? Note { get; set; } }

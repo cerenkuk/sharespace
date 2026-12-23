@@ -1,0 +1,14 @@
+.git
+**/bin
+**/obj
+**/build
+**/.dart_tool
+**/.env
+**/uploads
+**/private-photos
+**/google-services.json
+**/*service-account*.json
+mobile
+work
+outputs
+demo
