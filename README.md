@@ -121,4 +121,4 @@ PostgreSQL bağlantısını değiştirmek, gerçek cihazda çalıştırmak ve mo
 | Elif Cemre Yazıcı | Kimlik doğrulama ve profil |
 | Dilan Buğaçayır | İlanlar, arama ve AI asistanı |
 | Esma Nur Yılmaz | İletişim, güven ve yönetim |
-| Emine Ceren Kuk | Rezervasyon, QR ve görüntü işleme |
+| Emine Ceren Kuk | Rezervasyon, QR, görüntü işleme, harita ve yakındaki ilanlar |
